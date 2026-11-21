@@ -5,9 +5,15 @@
 ## Author: Ask Marius
 ## Version: @project-version@
 ## SavedVariables: GuildDB
+## OptionalDeps: Auctionator
 
 config\Options.lua
-modules\Score.lua
-modules\Sync.lua
-modules\View.lua
+ui\Tabs.lua
+modules\leaderboard\Score.lua
+modules\leaderboard\Sync.lua
+modules\leaderboard\View.lua
+modules\requests\Sync.lua
+modules\requests\Recipes.lua
+modules\requests\Requests.lua
+modules\requests\View.lua
 Core.lua

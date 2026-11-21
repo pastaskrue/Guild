@@ -25,6 +25,8 @@ local function send(message)
   return C_ChatInfo.SendAddonMessage(PREFIX, message, "GUILD") == Enum.SendAddonMessageResult.Success
 end
 
+Sync.Send = send
+
 local function encodeValues(entry, separator)
   return table.concat({ entry.kills or "-", entry.worldKills or "-", entry.deaths or "-" }, separator)
 end
@@ -261,8 +263,18 @@ function Sync.Receive(prefix, message, channel, sender)
 
   local state = session
   local guild = state.guild
-  local senderGUID = guild.names[sender:lower()]
+  local senderGUID = guild.names[sender:lower():gsub("%-+$", "")]
   if not senderGUID or senderGUID == guild.player then
+    return
+  end
+
+  if message:sub(1, 1) == "4" then
+    Guild.ReceiveCraftRequests(message, senderGUID)
+    return
+  end
+
+  if message:sub(1, 1) == "3" then
+    Guild.ReceiveProfessions(message, senderGUID)
     return
   end
 
@@ -346,7 +358,4 @@ end
 
 function Sync.Start()
   C_ChatInfo.RegisterAddonMessagePrefix(PREFIX)
-  C_Timer.NewTicker(Options.statRefreshSeconds, function()
-    Sync.Run()
-  end)
 end

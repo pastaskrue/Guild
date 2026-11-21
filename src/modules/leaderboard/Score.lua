@@ -133,21 +133,24 @@ function Score.RefreshRoster(guild)
   local members, names = {}, {}
 
   for index = 1, total do
-    local fullName, _, _, _, _, _, _, _, online, _, class, _, _, _, _, _, guid = GetGuildRosterInfo(index)
+    local rosterName, _, _, _, _, _, _, _, online, _, class, _, _, _, _, _, guid = GetGuildRosterInfo(index)
+    local name = Score.IsReadable(rosterName) and rosterName and rosterName:match("^[^-]+")
 
-    if Score.IsReadable(fullName) and fullName and Score.IsReadable(guid) and guid then
-      local name = fullName:match("^[^-]+") or fullName
-      if name == fullName then
-        fullName = name .. "-" .. realm
-      end
-
+    if name and Score.IsReadable(guid) and guid then
+      local fullName = rosterName:gsub("%-+$", "")
       members[guid] = {
         name = name,
+        fullName = fullName,
         class = Score.IsReadable(class) and class or nil,
         online = Score.IsReadable(online) and online or false,
       }
 
-      names[fullName:lower()] = guid
+      if fullName ~= name then
+        names[fullName:lower()] = guid
+      elseif realm and realm ~= "" then
+        names[(name .. "-" .. realm):lower()] = guid
+      end
+
       local shortName = name:lower()
       if names[shortName] == nil then
         names[shortName] = guid

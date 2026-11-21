@@ -2,6 +2,15 @@ local addonName, Guild = ...
 
 local scheduled, rosterChanged
 
+local function updateGuild(refreshRoster)
+  Guild.Sync.Run(refreshRoster)
+  Guild.PollProfessions()
+  Guild.PollCraftRequests()
+  if refreshRoster then
+    Guild.RefreshProfessions()
+  end
+end
+
 local function queueRefresh(refreshRoster)
   rosterChanged = rosterChanged or refreshRoster
   if scheduled then
@@ -12,7 +21,7 @@ local function queueRefresh(refreshRoster)
   C_Timer.After(2, function()
     local refresh = rosterChanged
     scheduled, rosterChanged = nil, nil
-    Guild.Sync.Run(refresh)
+    updateGuild(refresh)
   end)
 end
 
@@ -30,12 +39,15 @@ local handlers = {
       Guild.Score.Load()
     end
     if name == addonName or name == "Blizzard_Communities" then
-      Guild.View.Attach()
+      Guild.Tabs.Attach()
     end
   end,
 
   PLAYER_LOGIN = function()
     Guild.Sync.Start()
+    C_Timer.NewTicker(Guild.Options.statRefreshSeconds, function()
+      updateGuild(false)
+    end)
     refreshRoster()
   end,
 
