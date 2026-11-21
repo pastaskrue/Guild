@@ -1,0 +1,13 @@
+## Interface: 16001
+
+## Title: Guild
+## Notes: Guild utilities.
+## Author: Ask Marius
+## Version: @project-version@
+## SavedVariables: GuildDB
+
+config\Options.lua
+modules\Score.lua
+modules\Sync.lua
+modules\View.lua
+Core.lua
