@@ -1,4 +1,6 @@
-# addon
+# Guild
+
+An addon for World of Warcraft.
 
 ## Contributing
 
@@ -7,7 +9,7 @@ More information to come.
 ### Contributors
 
 <a href="https://github.com/pastaskrue/addon/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=pastaskrue/addon" alt="View contributors" />
+  <img src="https://contrib.rocks/image?repo=pastaskrue/addon"/>
 </a>
 
 ## License
