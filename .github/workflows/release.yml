@@ -17,5 +17,7 @@ jobs:
 
       - name: Package and publish Guild
         uses: BigWigsMods/packager@v2.7.0
+        with:
+          args: '-n "{project-version}"'
         env:
           GH_API_TOKEN: ${{ secrets.GITHUB_TOKEN }}
