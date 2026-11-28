@@ -1,6 +1,16 @@
 # Guild
 
-A guild window for World of Warcraft: Forever. Press **J** (or type `/gw`) for guild chat, the member list, professions (including the rogue's Lockpicking and Poisons), recipes and craft requests, and the PvP leaderboard. Guildmates who use the addon share what they know through hidden guild messages, so the window fills up the more of your guild has it.
+A guild window for World of Warcraft: Forever. Press **J** (or type `/gw`) for:
+
+- **Chat:** guild and officer chat with everyone online.
+- **Members:** the member list with filters.
+- **Hall of Fame:** guild records for general stats, economy, dungeons, reputation and PvP.
+- **Professions:** including the rogue's Lockpicking and Poisons.
+- **Requests:** recipes and craft requests.
+- **Info & Log, Ranks and Bank.**
+- **Character pages:** one for every member.
+
+Guildmates who use the addon share what they know through hidden guild messages, and members without it are read when you target them. The window fills up the more of your guild has it.
 
 ## Installing for development
 
