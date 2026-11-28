@@ -11,6 +11,8 @@ local UI = ns.UI
 --     text(row),             -- the cell text (default: row[key])
 --     color(row),            -- text color (default: white)
 --     sort(row),             -- the value to sort by (default: row[key]); false: not sortable
+--     descending,            -- sort from the highest value down when first clicked
+--     icon,                  -- show this texture instead of the title (which becomes the tooltip)
 --     render(cell, row),     -- draws the cell itself instead (cell.text, cell:Icon(), cell:Bar())
 --   } },
 --   sortKey, descending,     -- initial sort
@@ -115,12 +117,29 @@ function UI.Table(parent, options)
     if column.align == "RIGHT" then
       button.text:SetPoint("RIGHT")
     end
+    -- An icon instead of a title, with the title as tooltip.
+    if column.icon then
+      local icon = button:CreateTexture(nil, "ARTWORK")
+      icon:SetSize(18, 18)
+      icon:SetPoint("LEFT")
+      icon:SetTexture(column.icon)
+      icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+      button.text:SetText("")
+      button.arrow:SetPoint("LEFT", icon, "RIGHT", 1, 0)
+      button:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(column.title, 1, 1, 1)
+        GameTooltip:Show()
+      end)
+      button:SetScript("OnLeave", ns.HideTooltip)
+    end
     if column.sort ~= false then
       button:SetScript("OnClick", function()
         if tbl.sortKey == column.key then
           tbl.descending = not tbl.descending
         else
-          tbl.sortKey, tbl.descending = column.key, false
+          -- Numbers usually read best from the highest down.
+          tbl.sortKey, tbl.descending = column.key, column.descending or false
         end
         tbl:Refresh()
       end)

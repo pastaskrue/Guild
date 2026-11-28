@@ -166,6 +166,32 @@ function UI.StatTile(parent)
   return tile
 end
 
+-- A record holder: icon, gold title, the holder's name and what they hold.
+function UI.RecordCard(parent)
+  local card = UI.Panel(parent)
+  card.icon = card:CreateTexture(nil, "ARTWORK")
+  card.icon:SetSize(38, 38)
+  card.icon:SetPoint("LEFT", 10, 0)
+  card.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+  card.title = UI.Text(card, "GameFontNormalLarge")
+  card.title:SetPoint("TOPLEFT", card.icon, "TOPRIGHT", 10, 1)
+  card.title:SetPoint("RIGHT", -8, 0)
+  card.holder = UI.Text(card, "GameFontHighlight")
+  card.holder:SetPoint("LEFT", card.icon, "RIGHT", 10, -1)
+  card.holder:SetPoint("RIGHT", -8, 0)
+  card.detail = UI.Text(card, "GameFontDisable")
+  card.detail:SetPoint("BOTTOMLEFT", card.icon, "BOTTOMRIGHT", 10, -1)
+  card.detail:SetPoint("RIGHT", -8, 0)
+  -- holder = { name, class } or nil for "nobody yet".
+  function card:Set(icon, title, holder, detail)
+    self.icon:SetTexture(icon)
+    self.title:SetText(title)
+    self.holder:SetText(holder and UI.ColorText(holder.name, UI.ClassColor(holder.class)) or "Nobody yet")
+    self.detail:SetText(detail or "")
+  end
+  return card
+end
+
 -- Places frames side by side across a parent's width with a gap.
 function UI.LayoutRow(frames, parent, top, height, gap)
   gap = gap or 8
@@ -206,6 +232,14 @@ function UI.Bar(parent, height)
   -- The width is only known once the bar is laid out.
   bar:SetScript("OnSizeChanged", layout)
   return bar
+end
+
+-- Turns a cell icon into a small colored square (group or online markers).
+function UI.SetSquare(texture, color)
+  texture:SetTexCoord(0, 1, 0, 1)
+  texture:SetColorTexture(color:GetRGB())
+  texture:SetSize(8, 8)
+  texture:Show()
 end
 
 function UI.SetClassIcon(texture, class)
