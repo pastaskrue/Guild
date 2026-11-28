@@ -1,7 +1,7 @@
 local _, ns = ...
 
 -- Entry point, loaded last: refreshes the roster, our own data and syncing on a timer and whenever
--- the game reports a relevant change, and adds the /gw command.
+-- the game reports a relevant change, and adds the /gw command (/gw stats lists every statistic).
 
 local REFRESH_SECONDS = 15
 local DEBOUNCE_SECONDS = 2
@@ -64,6 +64,10 @@ ns.RegisterEvent("PLAYER_DEAD", onOwnDataChanged)
 ns.RegisterEvent("SKILL_LINES_CHANGED", onOwnDataChanged)
 
 SLASH_GUILDADDON1 = "/gw"
-SlashCmdList.GUILDADDON = function()
-  ns.UI.Toggle()
+SlashCmdList.GUILDADDON = function(input)
+  if input:match("^%s*stats%s*$") then
+    ns.Stats.Dump()
+  else
+    ns.UI.Toggle()
+  end
 end
