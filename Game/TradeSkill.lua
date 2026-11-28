@@ -230,7 +230,8 @@ function TradeSkill.SpecDebug()
   end
   local getProfessions, getInfo = rawget(_G, "GetProfessions"), rawget(_G, "GetProfessionInfo")
   if getProfessions and getInfo then
-    for _, index in ipairs({ ns.Try(getProfessions) }) do
+    -- GetProfessions returns fixed slots, with nil gaps before later learned skills.
+    for _, index in pairs({ ns.Try(getProfessions) }) do
       local name, _, _, _, numSpells, spellOffset = ns.Try(getInfo, index)
       local list = {}
       for _, s in ipairs(TradeSkill.ProfessionSpells(spellOffset, numSpells) or {}) do
@@ -404,24 +405,30 @@ end
 -- are removed, but only when the client really handed out the skill list (it can be empty right after login).
 local function ScanOwnSkills()
   local getProfessions, getInfo = rawget(_G, "GetProfessions"), rawget(_G, "GetProfessionInfo")
-  local present, seen = {}, false
+  local present, seen, complete = {}, false, true
   ScanClassSkills(present)
   if getProfessions and getInfo then
-    for _, index in ipairs({ ns.Try(getProfessions) }) do
-      if index then
+    for _, index in pairs({ ns.Try(getProfessions) }) do
+      if not ns.IsSecret(index) and type(index) == "number" then
         local name, _, rank, max, numSpells, spellOffset, skillLine = ns.Try(getInfo, index)
-        skillLine = (skillLine and P.SKILL_LINES[skillLine]) and skillLine or SkillByName(name)
-        if skillLine then
-          seen = true
-          present[skillLine] = ProfessionSpells(spellOffset, numSpells) or true
-          StoreOwn(skillLine, rank, max, nil)
+        if ns.AnySecret(skillLine, name, rank, max) or (name == nil and skillLine == nil) then
+          complete = false
+        else
+          skillLine = P.SKILL_LINES[skillLine] and skillLine or SkillByName(name)
+          if skillLine then
+            seen = true
+            present[skillLine] = ProfessionSpells(spellOffset, numSpells) or true
+            StoreOwn(skillLine, rank, max, nil)
+          end
         end
+      else
+        complete = false
       end
     end
   end
   if seen then
     if not scanTarget then
-      PruneOwn(present)
+      if complete then PruneOwn(present) end
       NoteOwnSpecs(present)
     end
     return
@@ -461,6 +468,28 @@ end
 local function IdFromLink(link)
   if type(link) ~= "string" then return nil end
   return tonumber(link:match("enchant:(%d+)")) or tonumber(link:match("spell:(%d+)"))
+end
+
+-- Some clients expose only the filtered recipe list. It is usable as a book snapshot only with
+-- learned recipes shown and no filters that would hide any of them.
+local RECIPE_FILTERS = { "GetOnlyShowMakeableRecipes", "GetOnlyShowSkillUpRecipes", "GetOnlyShowFirstCraftRecipes",
+  "AreAnyInventorySlotsFiltered", "AnyRecipeCategoriesFiltered" }
+local function RecipeIDs(trade)
+  if trade.GetAllRecipeIDs then return ns.Try(trade.GetAllRecipeIDs) end
+  if not trade.GetFilteredRecipeIDs or not trade.GetRecipeItemNameFilter then return nil end
+  local search = ns.Try(trade.GetRecipeItemNameFilter)
+  local learned = ns.Try(trade.GetShowLearned)
+  if ns.AnySecret(search, learned) or (search and search ~= "") or learned ~= true then return nil end
+  for _, name in ipairs(RECIPE_FILTERS) do
+    local filtered = ns.Try(trade[name])
+    if ns.IsSecret(filtered) or filtered then return nil end
+  end
+  local sources = rawget(_G, "Professions")
+  if sources and sources.AreAllSourcesUnfiltered then
+    local unfiltered = ns.Try(sources.AreAllSourcesUnfiltered)
+    if ns.IsSecret(unfiltered) or unfiltered ~= true then return nil end
+  end
+  return ns.Try(trade.GetFilteredRecipeIDs)
 end
 
 -- The open profession window (legacy trade skill frame, craft frame, or the C_TradeSkillUI one)
@@ -519,14 +548,20 @@ function TradeSkill.ScanOpen()
     if #recipes > 0 then StoreOwn(SkillByName(craftName), craftRank, craftMax, recipes) end
   end
 
-  local getAll = C_TradeSkillUI and rawget(C_TradeSkillUI, "GetAllRecipeIDs")
-  local info = C_TradeSkillUI and C_TradeSkillUI.GetBaseProfessionInfo and ns.Try(C_TradeSkillUI.GetBaseProfessionInfo)
-  if getAll and type(info) == "table" and info.professionID then
+  local trade = rawget(_G, "C_TradeSkillUI")
+  local info = trade and ns.Try(trade.GetBaseProfessionInfo)
+  local ids = not ns.IsSecret(info) and type(info) == "table" and RecipeIDs(trade)
+  if not ns.IsSecret(ids) and type(ids) == "table"
+    and not ns.AnySecret(info.professionID, info.professionName, info.skillLevel, info.maxSkillLevel) and info.professionID then
     local skillLine = P.SKILL_LINES[info.professionID] and info.professionID or SkillByName(info.professionName)
     local recipes = {}
-    for _, id in ipairs(ns.Try(getAll) or {}) do
-      local recipe = ns.Try(C_TradeSkillUI.GetRecipeInfo, id)
-      if recipe and recipe.learned then
+    for _, id in ipairs(ids) do
+      local recipe = ns.Try(trade.GetRecipeInfo, id)
+      if ns.IsSecret(recipe) or type(recipe) ~= "table" or ns.IsSecret(recipe.learned) or recipe.learned == nil then
+        recipes = {} -- the game has not returned the full book yet
+        break
+      end
+      if recipe.learned then
         recipes[#recipes + 1] = id
         RememberIcon(id, recipe.icon)
         local output = rawget(C_TradeSkillUI, "GetRecipeOutputItemData")

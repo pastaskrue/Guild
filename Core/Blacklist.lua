@@ -234,18 +234,27 @@ function Blacklist.Item(entry)
   return item
 end
 
--- The whole list as messages: lists of WIRE_ENTRIES items, in key order
-function Blacklist.Wire(book)
+-- The whole list in key order. Split a batch further if its encoded message would be too large.
+function Blacklist.Wire(book, fits)
   local keys = {}
   for key, entry in pairs(book or {}) do
     if type(entry) == "table" and entry.at then keys[#keys + 1] = key end
   end
   table.sort(keys)
   local messages = {}
-  for i, key in ipairs(keys) do
-    local at = math.floor((i - 1) / Blacklist.WIRE_ENTRIES) + 1
-    messages[at] = messages[at] or {}
-    messages[at][#messages[at] + 1] = Blacklist.Item(book[key])
+  local function Add(first, last)
+    local items = {}
+    for i = first, last do items[#items + 1] = Blacklist.Item(book[keys[i]]) end
+    if not fits or fits(items) then
+      messages[#messages + 1] = items
+    elseif first < last then
+      local middle = math.floor((first + last) / 2)
+      Add(first, middle)
+      Add(middle + 1, last)
+    end
+  end
+  for first = 1, #keys, Blacklist.WIRE_ENTRIES do
+    Add(first, math.min(first + Blacklist.WIRE_ENTRIES - 1, #keys))
   end
   return messages
 end

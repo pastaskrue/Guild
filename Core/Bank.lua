@@ -29,7 +29,9 @@ Bank.MAX_SAMPLES = 600
 Bank.MAX_TABS = 12
 Bank.SLOTS = 98
 Bank.MONEY = "money"
-Bank.WIRE_ENTRIES = 240 -- entries in one shared message at most
+Bank.WIRE_ENTRIES = 240 -- recent log entries per shared snapshot
+local TAB_PART_SLOTS, LOG_PART_ENTRIES = 20, 20
+local LOG_OVERLAP = 6 * 3600
 
 -- money kinds by what they do to the bank's gold
 Bank.PLUS = { deposit = true, depositSummary = true, refundRename = true }
@@ -182,19 +184,56 @@ local function SameSlots(x, y)
   return true
 end
 
+local pendingReads = setmetatable({}, { __mode = "k" })
+
+-- Commit fragmented tab contents and log runs only after all their parts arrive.
+local function CompleteParts(bank, key, at, part, items)
+  local pending = pendingReads[bank]
+  local state = pending and pending[key]
+  if state and state.at > at then return nil end
+  local number, total, id = part[1], part[2], part[3]
+  if not state or state.at ~= at or state.total ~= total or state.id ~= id then
+    if not pending then
+      pending = {}
+      pendingReads[bank] = pending
+    end
+    state = { at = at, total = total, id = id, count = 0, parts = {} }
+    pending[key] = state
+  end
+  if not state.parts[number] then
+    state.parts[number] = items
+    state.count = state.count + 1
+  end
+  if state.count == total then
+    pending[key] = nil
+    return state.parts
+  end
+end
+
 -- Takes a reading in: { at, by, money, tabs = { [n] = { name, icon, text, slots } }, logs = { key = run } }.
 -- Logs are joined whatever their age; money and tabs only count from a reading newer than the known one.
 -- Returns true when anything changed.
 function Bank.Apply(bank, reading)
   local changed = false
-  for key, run in pairs(reading.logs or {}) do
+  local at = reading.at or 0
+  local logs = reading.logs or {}
+  for key, fragment in pairs(reading.logParts or {}) do
+    local parts = CompleteParts(bank, "logs:" .. key, at, fragment.part, fragment.entries)
+    if parts then
+      local run = {}
+      for _, entries in ipairs(parts) do
+        for _, entry in ipairs(entries) do run[#run + 1] = entry end
+      end
+      logs[key] = run
+    end
+  end
+  for key, run in pairs(logs) do
     if #run > 0 then
       local merged, added = Bank.Merge(bank.logs[key] or {}, run)
       if added > 0 or #merged ~= #(bank.logs[key] or {}) then changed = true end
       bank.logs[key] = merged
     end
   end
-  local at = reading.at or 0
   if type(reading.money) == "number" then
     local last = bank.samples[#bank.samples]
     if at >= (bank.at or 0) then
@@ -210,21 +249,37 @@ function Bank.Apply(bank, reading)
     bank.cost, changed = reading.cost, true
   end
   for index, tab in pairs(reading.tabs or {}) do
-    local known = bank.tabs[index]
-    if not known or at >= (known.at or 0) then
-      known = known or {}
+    local known = bank.tabs[index] or {}
+    local tabAt = tab.at or at
+    if at >= (known.at or 0) then
       if tab.name and (known.name ~= tab.name or known.icon ~= tab.icon) then
         known.name, known.icon, changed = tab.name, tab.icon, true
       end
       if tab.text ~= nil and known.text ~= tab.text then known.text, changed = tab.text, true end
-      if tab.slots then
-        if not known.slots or not SameSlots(known.slots, tab.slots) then changed = true end
-        known.slots = tab.slots
-        known.at = at
-      end
-      known.at = known.at or at
-      bank.tabs[index] = known
     end
+    if tab.slots and (not known.slots or tabAt >= (known.at or 0)) then
+      local slots = tab.slots
+      if tab.part then
+        local parts = CompleteParts(bank, "tabs:" .. index, tabAt, tab.part, slots)
+        slots = nil
+        if parts then
+          slots = {}
+          for _, items in ipairs(parts) do
+            for slot, entry in pairs(items) do slots[slot] = entry end
+          end
+        end
+      else
+        local pending = pendingReads[bank]
+        local key = "tabs:" .. index
+        if pending and pending[key] and pending[key].at <= tabAt then pending[key] = nil end
+      end
+      if slots then
+        if not known.slots or not SameSlots(known.slots, slots) then changed = true end
+        known.slots, known.at = slots, tabAt
+      end
+    end
+    known.at = known.at or tabAt
+    bank.tabs[index] = known
   end
   if at > (bank.at or 0) then
     bank.at, bank.by = at, (reading.by ~= "" and reading.by) or bank.by
@@ -241,31 +296,70 @@ function Bank.Used(tab)
   return used
 end
 
-local function Newest(bank)
-  local newest, count = 0, 0
-  for _, log in pairs(bank.logs) do
-    for _, entry in ipairs(log) do
-      if entry.k ~= "gap" then
-        count = count + 1
-        if entry.ts > newest then newest = entry.ts end
-      end
-    end
+local function LogStarts(logs, since, limit)
+  local picked, total = {}, 0
+  for key, log in pairs(logs) do
+    local first = #log + 1
+    while first > 1 and (log[first - 1].k == "gap" or log[first - 1].ts > since) do first = first - 1 end
+    picked[key] = first
+    total = total + (#log - first + 1)
   end
-  return newest, count
+  local keep = min(1, limit / max(1, total))
+  for key, log in pairs(logs) do
+    local first = picked[key]
+    if keep < 1 then first = #log - floor((#log - first + 1) * keep) + 1 end
+    while log[first] and log[first].k == "gap" do first = first + 1 end
+    picked[key] = first
+  end
+  return picked
 end
 
 -- What a Guild user says about their bank data in the summary after login (Game/Sync.lua)
 function Bank.Digest(bank)
   if type(bank) ~= "table" or type(bank.logs) ~= "table" or not bank.at then return nil end
-  local newest, count = Newest(bank)
-  return { at = bank.at, ts = newest, n = count }
+  local newest, count, logs = 0, 0, {}
+  local starts = LogStarts(bank.logs, -LOG_OVERLAP, Bank.WIRE_ENTRIES)
+  for key, log in pairs(bank.logs) do
+    local known, available = 0, 0
+    for index, entry in ipairs(log) do
+      if entry.k ~= "gap" then
+        known = known + 1
+        if index >= starts[key] then available = available + 1 end
+        if entry.ts > newest then newest = entry.ts end
+      end
+    end
+    logs[key] = { known, available }
+    count = count + known
+  end
+  local tabs = {}
+  for index, tab in pairs(bank.tabs or {}) do
+    if type(tab.slots) == "table" then tabs[tostring(index)] = tab.at or bank.at end
+  end
+  return { at = bank.at, ts = newest, n = count, tabs = tabs, logs = logs }
+end
+
+-- Compare each log against the number of entries the normal catch-up excerpt can send.
+function Bank.NeedsHistory(mine, theirs)
+  if type(mine) ~= "table" or type(theirs) ~= "table" or type(theirs.logs) ~= "table" then return false end
+  for key, sizes in pairs(mine.logs or {}) do
+    local known = theirs.logs[key]
+    local count = type(known) == "table" and tonumber(known[1]) or 0
+    if sizes[2] > count then return true end
+  end
+  return false
 end
 
 -- True when `mine` knows something `theirs` (a digest, nil: nothing) does not
 function Bank.Newer(mine, theirs)
   if type(mine) ~= "table" then return false end
   if type(theirs) ~= "table" then return true end
-  return (mine.at or 0) > (tonumber(theirs.at) or 0) or (mine.ts or 0) > (tonumber(theirs.ts) or 0)
+  if (mine.at or 0) > (tonumber(theirs.at) or 0) or (mine.ts or 0) > (tonumber(theirs.ts) or 0) then return true end
+  if type(theirs.tabs) == "table" then
+    for index, at in pairs(mine.tabs or {}) do
+      if at > (tonumber(theirs.tabs[index]) or 0) then return true end
+    end
+  end
+  return Bank.NeedsHistory(mine, theirs)
 end
 
 -- The part of the bank to share: money, tabs (with contents unless slots == false) and of every log
@@ -276,20 +370,9 @@ function Bank.Excerpt(bank, since, limit, slots)
     wire.tabs[tostring(index)] = { name = tab.name, icon = tab.icon, text = tab.text, at = tab.at,
       slots = slots ~= false and tab.slots and Bank.PackSlots(tab.slots) or nil }
   end
-  since = (since or 0) - 6 * 3600
-  local picked, total = {}, 0
-  for key, log in pairs(bank.logs) do
-    local first = #log + 1
-    while first > 1 and (log[first - 1].k == "gap" or log[first - 1].ts > since) do first = first - 1 end
-    picked[key] = first
-    total = total + (#log - first + 1)
-  end
-  local keep = min(1, (limit or Bank.WIRE_ENTRIES) / max(1, total))
+  local picked = LogStarts(bank.logs, (since or 0) - LOG_OVERLAP, limit or Bank.WIRE_ENTRIES)
   for key, log in pairs(bank.logs) do
     local first = picked[key]
-    local count = #log - first + 1
-    if keep < 1 then first = #log - floor(count * keep) + 1 end
-    while log[first] and log[first].k == "gap" do first = first + 1 end
     if first <= #log then
       local run = {}
       if first > 1 then run[1] = { k = "gap", ts = log[first].ts } end
@@ -302,6 +385,50 @@ function Bank.Excerpt(bank, since, limit, slots)
     end
   end
   return wire
+end
+
+-- Share the normal wire format when it fits, or send the same snapshot in smaller BANK messages.
+-- Older clients read the balance and complete tabs and logs, and ignore their fragments.
+function Bank.ShareParts(bank, since, fits)
+  local wire = Bank.Excerpt(bank, since)
+  if fits(wire) then return { wire } end
+  local parts = {}
+  local function Add(part)
+    part.at, part.by = wire.at, wire.by
+    if not fits(part) then return false end
+    parts[#parts + 1] = part
+    return true
+  end
+  Add({ money = wire.money, cost = wire.cost })
+  for index = 1, Bank.MAX_TABS do
+    local key = tostring(index)
+    local tab = wire.tabs[key]
+    if tab and not Add({ tabs = { [key] = tab } }) and tab.slots then
+      local width = TAB_PART_SLOTS * 4
+      local total = math.ceil(#tab.slots / width)
+      for number = 1, total do
+        local slots = {}
+        for i = (number - 1) * width + 1, min(number * width, #tab.slots) do slots[#slots + 1] = tab.slots[i] end
+        Add({ tabs = { [key] = { name = tab.name, icon = tab.icon, text = tab.text, at = tab.at,
+          part = { number, total, slots } } } })
+      end
+    end
+  end
+  for key, run in pairs(wire.logs) do
+    if not Add({ logs = { [key] = run } }) then
+      local total = math.ceil(#run / LOG_PART_ENTRIES)
+      -- A complete catch-up run and an incremental run may use the same reading timestamp.
+      local id = #run .. ":" .. run[1].ts
+      for number = 1, total do
+        local entries = {}
+        for i = (number - 1) * LOG_PART_ENTRIES + 1, min(number * LOG_PART_ENTRIES, #run) do
+          entries[#entries + 1] = run[i]
+        end
+        Add({ logParts = { [key] = { number, total, id, entries } } })
+      end
+    end
+  end
+  return parts
 end
 
 -- Tab contents for the wire: { slot, item string, count, name, ... } in one flat list
@@ -342,6 +469,28 @@ local function UnpackSlots(flat)
   return slots
 end
 
+local function CleanLog(run, limit, latest, at, by)
+  local clean, last = {}, 0
+  for index = 1, min(#run, limit) do
+    local entry = run[index]
+    local ts = type(entry) == "table" and Whole(entry.ts, 1, latest)
+    local kind = type(entry) == "table" and Text(entry.k, 24)
+    -- Oldest first, as every run is: an entry far out of order would break the joining.
+    if ts and kind and kind:match("^%a+$") and ts >= last - 30 * 86400 then
+      if kind == "gap" then
+        clean[#clean + 1] = { k = "gap", ts = ts }
+      else
+        local item, id = Bank.ItemOf(Text(entry.i, 160))
+        clean[#clean + 1] = { k = kind, w = Text(entry.w, 60), i = item, id = id, nm = item and Text(entry.nm, 120) or nil,
+          n = Whole(entry.n, 1, 100000), a = Whole(entry.a, 1, Bank.MAX_TABS), b = Whole(entry.b, 1, Bank.MAX_TABS),
+          c = Whole(entry.c, 0, 1e13), ts = ts, at = Whole(entry.at, 1, latest) or at, by = Text(entry.by, 60) or by }
+      end
+      last = max(last, ts)
+    end
+  end
+  return clean
+end
+
 -- A shared reading made safe to take in (Bank.Apply), nil when it is none. sender: who it came from.
 function Bank.Validate(wire, sender, now)
   if type(wire) ~= "table" then return nil end
@@ -350,15 +499,18 @@ function Bank.Validate(wire, sender, now)
   if not at then return nil end
   local by = Text(wire.by, 60) or sender
   local reading = { at = at, by = by, money = Whole(wire.money, 0, 1e13), cost = Whole(wire.cost, 0, 1e13),
-    tabs = {}, logs = {} }
+    tabs = {}, logs = {}, logParts = {} }
   if type(wire.tabs) == "table" then
     for key, tab in pairs(wire.tabs) do
       local index = Whole(tonumber(key), 1, Bank.MAX_TABS)
       if index and type(tab) == "table" then
         local icon = tab.icon
         if type(icon) ~= "number" then icon = Text(icon, 200) end
+        local total = type(tab.part) == "table" and Whole(tab.part[2], 1, math.ceil(Bank.SLOTS / TAB_PART_SLOTS))
+        local number = total and Whole(tab.part[1], 1, total)
+        local part = number and type(tab.part[3]) == "table" and { number, total, by } or nil
         reading.tabs[index] = { name = Text(tab.name, 60), icon = icon, text = Text(tab.text, 600),
-          slots = UnpackSlots(tab.slots) }
+          at = Whole(tab.at, 1, at), part = part, slots = UnpackSlots(part and tab.part[3] or tab.slots) }
       end
     end
   end
@@ -366,25 +518,24 @@ function Bank.Validate(wire, sender, now)
     for key, run in pairs(wire.logs) do
       local known = key == Bank.MONEY or Whole(tonumber(key), 1, Bank.MAX_TABS)
       if known and type(run) == "table" then
-        local clean, last = {}, 0
-        for index = 1, min(#run, 600) do
-          local e = run[index]
-          local ts = type(e) == "table" and Whole(e.ts, 1, latest)
-          local kind = type(e) == "table" and Text(e.k, 24)
-          -- oldest first, as every run is: an entry out of order would break the joining
-          if ts and kind and kind:match("^%a+$") and ts >= last - 30 * 86400 then
-            if kind == "gap" then
-              clean[#clean + 1] = { k = "gap", ts = ts }
-            else
-              local item, id = Bank.ItemOf(Text(e.i, 160))
-              clean[#clean + 1] = { k = kind, w = Text(e.w, 60), i = item, id = id, nm = item and Text(e.nm, 120) or nil,
-                n = Whole(e.n, 1, 100000), a = Whole(e.a, 1, Bank.MAX_TABS), b = Whole(e.b, 1, Bank.MAX_TABS),
-                c = Whole(e.c, 0, 1e13), ts = ts, at = Whole(e.at, 1, latest) or at, by = Text(e.by, 60) or by }
-            end
-            last = max(last, ts)
+        local clean = CleanLog(run, 600, latest, at, by)
+        if #clean > 0 then reading.logs[tostring(key)] = clean end
+      end
+    end
+  end
+  if type(wire.logParts) == "table" then
+    for key, chunk in pairs(wire.logParts) do
+      local known = key == Bank.MONEY or Whole(tonumber(key), 1, Bank.MAX_TABS)
+      if known and type(chunk) == "table" then
+        local total = Whole(chunk[2], 1, math.ceil((Bank.WIRE_ENTRIES + 1) / LOG_PART_ENTRIES))
+        local number = total and Whole(chunk[1], 1, total)
+        local id = Text(chunk[3], 40)
+        if number and id and type(chunk[4]) == "table" then
+          local clean = CleanLog(chunk[4], LOG_PART_ENTRIES, latest, at, by)
+          if #clean > 0 then
+            reading.logParts[tostring(key)] = { part = { number, total, id .. "@" .. tostring(by) }, entries = clean }
           end
         end
-        if #clean > 0 then reading.logs[tostring(key)] = clean end
       end
     end
   end

@@ -32,7 +32,8 @@ local pending          -- { key, name, guid, unit, at }
 local inspecting       -- { request, values }: waiting for INSPECT_READY after the statistics
 local lastRequest = 0
 local tried = {}       -- nameKey -> GetTime() of the last request this session
-local lastOwnSend = 0
+local ownGuild, lastOwnSend
+local ownStatsPending = false
 local lateGear         -- { request, values, untilTime }: inspect answered, member gone; read on the next hover
 local lastJob          -- the inspect stored last: its PvP rank may come after it (INSPECT_HONOR_UPDATE)
 local noGear = {}      -- nameKey -> true: last read this session came without equipment
@@ -183,26 +184,36 @@ function GameStats.UpdateOwnIfOlder(seconds)
 end
 
 function GameStats.UpdateOwn()
+  local guild = ns.GuildData()
+  if not guild then return end
   lastOwnRead = GetTime()
   if ns.GameGear then ns.SafeCall(ns.GameGear.ReadOwn) end -- the own gear item by item (Game/Gear.lua)
   if ns.GameTalents then ns.SafeCall(ns.GameTalents.ReadOwn) end -- the own talent points (Game/Talents.lua)
-  local guild = ns.GuildData()
   local values = GameStats.ReadOwn()
-  if not guild or not values then return end
-  local member = ns.Store.Member(guild, ns.PlayerName())
+  if not values then return end
+  local player = ns.PlayerName()
+  local member = ns.Store.Member(guild, player)
   local before = member.stats and member.stats.v
   local changed = S.Update(member, values, ns.Now(), "self", GameDate)
-  local differs = not before
-  if before then
-    for id, value in pairs(values) do
-      if before[id] ~= value then differs = true break end
+  if ownGuild ~= guild then
+    ownGuild, lastOwnSend, ownStatsPending = guild, nil, true
+  end
+  local current = member.stats.v
+  if not ownStatsPending and before and current then
+    for id, value in pairs(current) do
+      if before[id] ~= value then ownStatsPending = true break end
+    end
+    for id in pairs(before) do
+      if current[id] == nil then ownStatsPending = true break end
     end
   end
-  if changed then Fire(ns.Names.Key(ns.PlayerName())) end
-  -- share at most every 10 minutes and only when something changed
-  if differs and ns.Settings().share and GetTime() - lastOwnSend > OWN_INTERVAL - 5 then
+  local key = ns.Names.Key(player)
+  if changed then Fire(key) end
+  -- Advertise the first reading this session. Keep changes pending until the send interval allows them.
+  if ownStatsPending and ns.Settings().share and (not lastOwnSend or GetTime() - lastOwnSend >= OWN_INTERVAL - 5) then
     lastOwnSend = GetTime()
-    ns.Sync.ShareStats(ns.Names.Key(ns.PlayerName()))
+    ownStatsPending = false
+    ns.Sync.ShareStats(key)
   end
 end
 
@@ -788,6 +799,10 @@ function GameStats.Start()
       if type(member) == "table" then S.CleanRecord(member.stats) end
     end
   end
+  ns.On("ROSTER_SCAN", function()
+    local guild = ns.GuildData()
+    if guild and guild ~= ownGuild then ns.SafeCall(GameStats.UpdateOwnIfOlder, 3) end
+  end)
   C_Timer.After(8, function() ns.SafeCall(GameStats.UpdateOwn) end)
   C_Timer.NewTicker(OWN_INTERVAL, function() ns.SafeCall(GameStats.UpdateOwn) end)
 end

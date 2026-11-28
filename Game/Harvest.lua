@@ -1,4 +1,4 @@
--- "Read online members": opens the profession link of every online guild member for every profession
+-- "Read online members": opens the profession links of online members outside automatic sync
 -- with recipes, one at a time, so TradeSkill.ScanOpen stores what the server sends. Links only open for
 -- online members; a profession the member doesn't have opens an empty book and is remembered as absent
 -- for a week. Only on the player's click, never in combat, Blizzard's window stays invisible while it
@@ -156,6 +156,17 @@ function Harvest.IsAddonUser(m)
   return false
 end
 
+-- An addon announcement can arrive while one of the manual book requests is in progress.
+local function SkipAddonUser(m)
+  if not Harvest.IsAddonUser(m) then return false end
+  if not state.skip[m.key] then
+    state.skip[m.key] = true
+    if not state.looks[m.key] then state.totalMembers = state.totalMembers - 1 end
+    Harvest.users = Harvest.users + 1
+  end
+  return true
+end
+
 local function ProfessionsFrame()
   return rawget(_G, "ProfessionsFrame") or rawget(_G, "TradeSkillFrame")
 end
@@ -272,13 +283,14 @@ local function NextPause()
 end
 
 local function Check(entry, startedAt)
-  if not state or state.current ~= entry then return end
+  if not state or state.current ~= entry or state.startedAt ~= startedAt then return end
   local scan = ns.TradeSkill.lastScan
   local verdict = Verdict(entry, startedAt, scan)
   local guild = ns.GuildData()
   local key = entry.member.key
   local server = Harvest.ServerId(entry.member.guid)
   local proven = state.lastFound and state.index - state.lastFound <= Harvest.PROOF_LOOKS
+  local waitingForSync = not verdict and SkipAddonUser(entry.member)
   local result = verdict or "no answer"
   if verdict then state.anyAnswer = true end
   if verdict == "found" then
@@ -286,7 +298,7 @@ local function Check(entry, startedAt)
     state.lastFound, state.streak = state.index, 0
     state.answered[key] = true
     if server then state.serverAnswered[server] = true end
-  elseif not verdict and (not server or server == state.myServer or state.serverAnswered[server]) then
+  elseif not verdict and not waitingForSync and (not server or server == state.myServer or state.serverAnswered[server]) then
     -- no answer where one was due (silence of an unknown server id is expected)
     state.streak = state.streak + 1
   end
@@ -298,14 +310,14 @@ local function Check(entry, startedAt)
       absent[key] = absent[key] or {}
       absent[key][entry.skillLine] = ns.Now()
     end
-  elseif not verdict and not state.firstDone and not entry.retried then
+  elseif not verdict and not waitingForSync and not state.firstDone and not entry.retried then
     -- the run's very first look often stays silent while Blizzard's window loads: the same look once
     -- more right after the pause, no marks
     entry.retried = true
     state.looks[key] = 0
     table.insert(state.queue, state.index + 1, entry)
     result = "retry"
-  elseif not verdict and state.looks[key] == 1 and not state.answered[key] then
+  elseif not verdict and not waitingForSync and state.looks[key] == 1 and not state.answered[key] then
     -- no answer at the first look: skip the rest of the member in this run; remembered for an hour only
     -- while reading is proven to work (members without any profession get no answer)
     state.skip[key] = true
@@ -325,8 +337,8 @@ local function Check(entry, startedAt)
     end
   end
   -- after the first look (and its one retry) Blizzard's window is loaded: normal waits from now on
-  if result ~= "retry" then state.firstDone = true end
-  Log(entry, result, scan, startedAt)
+  if not waitingForSync and result ~= "retry" then state.firstDone = true end
+  if not waitingForSync then Log(entry, result, scan, startedAt) end
   if state.serverBadPending then
     local note = state.serverBadPending
     state.serverBadPending = nil
@@ -406,6 +418,7 @@ Step = function()
     local entry = state.queue[state.index]
     local m = ns.Roster.Find(entry.member.key)
     local server = Harvest.ServerId(entry.member.guid)
+    if m and m.online and not state.skip[m.key] then SkipAddonUser(m) end
     if server and state.badServer[server] and not state.skip[entry.member.key] then
       state.skip[entry.member.key] = true
       Harvest.otherRealm = (Harvest.otherRealm or 0) + 1

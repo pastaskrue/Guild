@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## Unreleased
 
+### Fixed
+
+- Start guild sync as soon as the roster is ready and retry missing data. Players who join after a guildmate has already shared data can now receive that data automatically.
+- Share newly read statistics and professions on login. Treat manual recipe book reads as a fallback for players whose addon has not answered.
+- Split large bank snapshots and blacklist batches into messages that fit the guild addon channel.
+
+## [2.0.0] - 2026-11-28
+
 ### Added
 
 - Guild and officer chat history, a searchable roster, and a Communities tab.

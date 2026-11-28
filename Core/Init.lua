@@ -164,6 +164,7 @@ local HANDLERS = {
   CALENDAR_UPDATE_ERROR_WITH_PLAYER_NAME = function(message, name) ns.GameEvents.OnError(message, name) end,
   TRADE_SKILL_SHOW = ScheduleTradeScan,
   TRADE_SKILL_LIST_UPDATE = ScheduleTradeScan,
+  TRADE_SKILL_DATA_SOURCE_CHANGED = ScheduleTradeScan,
   CRAFT_SHOW = ScheduleTradeScan,
   CRAFT_UPDATE = ScheduleTradeScan,
   SKILL_LINES_CHANGED = function() C_Timer.After(1, function() ns.SafeCall(ns.TradeSkill.ScanSkills) end) end,

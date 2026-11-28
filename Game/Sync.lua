@@ -1,4 +1,4 @@
--- Sharing profession data between Guild users on the guild addon channel.
+-- Sharing member profiles and guild data on the guild addon channel.
 --   SUM  {d = {nameKey = newestTs}}            "this is what I know" (after login)
 --   PROF {m = name, p = {["171"] = ProfRec}}   records of one member
 --   SUM also carries s = {nameKey = statsTs}, STAT {m = name, s = StatRec} (Core/Stats.lua): statistics
@@ -63,17 +63,41 @@ local seenFamilies = {}  -- same for families
 local seenCooldowns = {} -- same for cooldowns
 local seenGear = {}      -- same for gear
 local seenTalents = {}   -- same for talents (they ride in GEAR)
+local broadcastSequence = 0
 local seenBank, bankMessages = 0, 0 -- newest bank reading seen on the channel, how many of them
 local joinMessages = 0   -- JOIN messages seen on the channel
-local joinOffered = {}   -- nameKey of a member -> the state of my dates I offered on their summary
 local blacklistMessages = 0 -- BL messages seen on the channel
-local blacklistOffered = {} -- nameKey of a member -> "mine|theirs" fingerprints I offered the list on
-local MAX_BYTES = 14000  -- a message of more parts than Protocol.MAX_PARTS is dropped by its receivers
 local warnedNewer = false
 local ownTimer
 local MAX_OFFERS = 25
 local users = {}         -- nameKey -> { name, v = addon version or nil (Guild before 0.3), at }
 local lastHello = -math.huge
+local activeGuild, started, guildSession = nil, false, 0
+
+-- Only a broadcast since the request can cover it. A member who just logged in may have missed
+-- everything previously seen here, even when it has the same data timestamp.
+local function RecordBroadcast(seenByKey, key, stamp, outbound)
+  if not outbound then
+    broadcastSequence = broadcastSequence + 1
+    outbound = { sequence = broadcastSequence }
+  end
+  seenByKey[key] = { broadcast = outbound, stamp = stamp }
+end
+
+local function Covered(seenByKey, key, stamp, since)
+  local sent = seenByKey[key]
+  if not sent or sent.stamp < stamp or sent.broadcast.cancelled then return false end
+  -- A message still waiting for its first part will reach the requester, too.
+  return not sent.broadcast.sequence or sent.broadcast.sequence > since
+end
+
+local function AfterGuild(guildKey, delay, callback)
+  if not guildKey then return end
+  local session = guildSession
+  C_Timer.After(delay, function()
+    if session == guildSession and guildKey == ns.GuildKey() then ns.SafeCall(callback) end
+  end)
+end
 
 function Sync.Register()
   local register = (C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix) or rawget(_G, "RegisterAddonMessagePrefix")
@@ -105,36 +129,55 @@ function Sync.OnBlocked(kind, addon, func)
   Debug("the game stopped an addon: %s", Sync.lastBlocked)
 end
 
--- Sends one part. Returns false when the game refused it for now (its limit): it is to be sent again.
+-- True means sent, false asks for a retry, and nil discards the failed message.
 local function RawSend(text)
   local send = (C_ChatInfo and C_ChatInfo.SendAddonMessage) or rawget(_G, "SendAddonMessage")
-  if not send then return true end
+  if not send then return end
   local ok, result = pcall(send, Proto.PREFIX, text, "GUILD")
-  if not ok or type(result) ~= "number" then return true end -- (older clients return nothing or true)
+  if not ok then
+    Debug("the game refused an addon message: %s", tostring(result))
+    return
+  end
+  if result == nil or result == true or result == 0 then return true end -- Older clients may return nil or true.
   local codes = rawget(_G, "Enum") and Enum.SendAddonMessageResult or {}
-  if result ~= 0 then Debug("the game answered %s to a part", tostring(result)) end
-  -- its limit, or addon messages are locked for the moment: later again. Anything else will not get better.
-  return not (result == (codes.AddonMessageThrottle or 3) or result == (codes.ChannelThrottle or 8)
-    or (codes.AddOnMessageLockdown ~= nil and result == codes.AddOnMessageLockdown))
+  Debug("the game answered %s to a part", tostring(result))
+  if result == (codes.AddonMessageThrottle or 3) or result == (codes.ChannelThrottle or 8)
+    or result == (codes.AddOnMessageLockdown or 11) then return false end
 end
 
 local function Pump()
   local now = GetTime()
   allowance = math.min(SEND_BURST, allowance + (now - (lastRefill or now)) * SEND_PER_SECOND)
   lastRefill = now
+  local guildKey = ns.GuildKey()
   while queue[1] and allowance >= 1 do
     local message = queue[1]
-    -- a long message only starts once it can be through before its receivers drop what they have of it
-    if message.next == 1 and #message.parts - allowance > EXPIRE_ROOM then break end
-    if not RawSend(message.parts[message.next]) then
-      allowance = 0 -- the game's own count is lower than ours: wait
-      break
-    end
-    allowance = allowance - 1
-    message.next = message.next + 1
-    if message.next > #message.parts then
+    if message.guild ~= guildKey then
+      message.broadcast.cancelled = true
       table.remove(queue, 1)
-      Debug("sent %s (%d parts), %d messages still wait", message.kind, #message.parts, #queue)
+    else
+      -- Only start a long message when it can finish before the receiver drops it.
+      if message.next == 1 and #message.parts - allowance > EXPIRE_ROOM then break end
+      local sent = RawSend(message.parts[message.next])
+      if sent == false then
+        allowance = 0 -- the game's own count is lower than ours: wait
+        break
+      end
+      allowance = allowance - 1
+      if not sent then
+        message.broadcast.cancelled = true
+        table.remove(queue, 1)
+      else
+        if message.next == 1 then
+          broadcastSequence = broadcastSequence + 1
+          message.broadcast.sequence = broadcastSequence
+        end
+        message.next = message.next + 1
+        if message.next > #message.parts then
+          table.remove(queue, 1)
+          Debug("sent %s (%d parts), %d messages still wait", message.kind, #message.parts, #queue)
+        end
+      end
     end
   end
   if not queue[1] and ticker then
@@ -154,46 +197,44 @@ function Sync.Pump()
 end
 
 -- Puts an encoded message in line (nothing when it is too long for its receivers)
-local function Enqueue(kind, payload)
+local PRIORITY = { EVR = 4, HI = 3, SUM = 2, BANK = 1, BL = 1 }
+
+local function Enqueue(kind, payload, priority)
+  local guildKey = ns.GuildKey()
+  if not guildKey or ns.Stress.on then return end
   msgCounter = msgCounter + 1
   local msgId = string.format("%x", ns.Now() % 65536) .. msgCounter
-  local message = { parts = Proto.Chunk(msgId, payload), next = 1, kind = kind }
+  priority = priority or PRIORITY[kind] or 0
+  local message = { parts = Proto.Chunk(msgId, payload), next = 1, kind = kind, guild = guildKey, priority = priority, broadcast = {} }
   -- receivers drop a message of more parts than that, and Pump never starts one beyond EXPIRE_ROOM: it
   -- would hold up everything behind it for good (a summary of a guild of a thousand, 2026-11-16)
   if #message.parts > math.min(Proto.MAX_PARTS, EXPIRE_ROOM + SEND_BURST) then
     Debug("not sent %s: %d parts, more than its receivers take", kind, #message.parts)
     return
   end
-  -- the bank is one small message a member waits for: ahead of the statistics and professions in line
-  -- (behind a message that is already on its way)
+  -- Start requests and shared snapshots ahead of waiting member records. Finish any message in flight.
   local at = #queue + 1
-  -- an event reminder claim (EVR) is only worth anything within seconds: first of all
-  if kind == "EVR" then
-    at = 1
-    while queue[at] and (queue[at].next > 1 or queue[at].kind == "EVR") do at = at + 1 end
-  elseif kind == "BANK" or kind == "HI" then
-    at = 1
-    while queue[at] and (queue[at].next > 1 or queue[at].kind == "BANK" or queue[at].kind == "HI" or queue[at].kind == "EVR") do at = at + 1 end
-  end
+  while at > 1 and queue[at - 1].next == 1 and queue[at - 1].priority < priority do at = at - 1 end
   table.insert(queue, at, message)
   Debug("queued %s: %d parts, place %d of %d", kind, #message.parts, at, #queue)
   Pump()
   if queue[1] and not ticker then ticker = C_Timer.NewTicker(0.25, Pump) end
+  if not message.broadcast.cancelled then return message.broadcast end
 end
 
-local function SendNow(kind, data)
+local function SendNow(kind, data, priority)
   if not IsInGuild() or ns.Stress.on then return end -- (/guildpanel stress: made-up members stay here)
-  Enqueue(kind, Proto.Encode(kind, data, ns.Version()))
+  return Enqueue(kind, Proto.Encode(kind, data, ns.Version()), priority)
 end
 
 -- encoding and compressing a message is the expensive part of sending (measured: /guildpanel perf)
-local function Send(kind, data)
-  ns.Perf.Call("send", kind, SendNow, kind, data)
+local function Send(kind, data, priority)
+  return ns.Perf.Call("send", kind, SendNow, kind, data, priority)
 end
 
 local function IsOwnKey(key)
   local db = ns.DB()
-  return (db and db.ownChars and db.ownChars[key]) and true or false
+  return key == ns.Names.Key(ns.PlayerName()) or not not (db and db.ownChars and db.ownChars[key])
 end
 
 -- offers (sorted keys) with the summary sender's own and then the player's own character first: the
@@ -242,9 +283,11 @@ local function SendMember(key)
     end
   end
   if not any then return end
-  Send("PROF", { m = record.name, p = profs })
-  local digest = P.Digest({ members = { [key] = record } })
-  seen[key] = math.max(seen[key] or 0, digest[key] or 0)
+  local outbound = Send("PROF", { m = record.name, p = profs })
+  if outbound then
+    local digest = P.Digest({ members = { [key] = record } })
+    RecordBroadcast(seen, key, digest[key] or 0, outbound)
+  end
 end
 
 -- The summary in slices (Protocol.SliceOf) once it is too long for one message: from a few hundred
@@ -256,6 +299,10 @@ local SUMMARY_PARTS = 40          -- (well under what Pump starts and receivers 
 local SUMMARY_ENTRIES = 600       -- entries a slice is planned with; a slice that turns out longer splits
 local SUMMARY_GAP = 2             -- seconds between slices
 local SUMMARY_MAPS = { "d", "s", "f", "c", "g", "k" }
+
+local function Fits(kind, data, version)
+  return Proto.PartCount(Proto.Encode(kind, data, version)) <= SUMMARY_PARTS
+end
 
 local function SendSummarySlice(full, i, n)
   if not IsInGuild() then return end
@@ -274,9 +321,10 @@ end
 function Sync.SendSummary()
   local guild = ns.GuildData()
   if not guild then return end
+  local guildKey = ns.GuildKey()
   -- (b also when nothing of the bank is known yet: "I can take it", so someone offers it)
   local full = { d = P.Digest(guild), s = ns.Stats.Digest(guild), f = ns.Family.Digest(guild),
-    b = ns.Bank.Digest(guild.bank) or { at = 0, ts = 0, n = 0 }, j = ns.Tenure.Digest(guild.joined),
+    b = ns.Bank.Digest(guild.bank) or { at = 0, ts = 0, n = 0, tabs = {}, logs = {} }, j = ns.Tenure.Digest(guild.joined),
     c = ns.Cooldowns.Digest(guild.cooldowns, ns.Now()), g = ns.Gear.Digest(guild.gear, ns.Now()),
     k = ns.Talents.Digest(guild.talents, ns.Now()), x = ns.Blacklist.Digest(guild.blacklist) }
   local entries = 0
@@ -287,7 +335,7 @@ function Sync.SendSummary()
   while entries > n * SUMMARY_ENTRIES and n < Proto.MAX_SLICES do n = n * 2 end
   ns.Perf.Call("send", "SUM", SendSummarySlice, full, 0, n)
   for i = 1, n - 1 do
-    C_Timer.After(i * SUMMARY_GAP, function() ns.Perf.Call("send", "SUM", SendSummarySlice, full, i, n) end)
+    AfterGuild(guildKey, i * SUMMARY_GAP, function() ns.Perf.Call("send", "SUM", SendSummarySlice, full, i, n) end)
   end
   if n > 1 then Debug("summary: %d entries in %d slices", entries, n) end
 end
@@ -304,7 +352,7 @@ local function SendJoins()
   joinMessages = joinMessages + 1
 end
 
--- The blacklist: the given entries (one change) or, without them, the whole list in messages of 40
+-- The blacklist: the given changes or the whole list split to fit the addon channel.
 function Sync.ShareBlacklist(entries)
   if entries then
     local items = {}
@@ -314,7 +362,10 @@ function Sync.ShareBlacklist(entries)
   end
   local guild = ns.GuildData()
   if not guild then return end
-  for _, list in ipairs(ns.Blacklist.Wire(guild.blacklist)) do Send("BL", { e = list }) end
+  local version = ns.Version()
+  for _, list in ipairs(ns.Blacklist.Wire(guild.blacklist, function(items) return Fits("BL", { e = items }, version) end)) do
+    Send("BL", { e = list })
+  end
 end
 
 -- Claims the guild chat reminder of an event (Game/Events.lua)
@@ -327,7 +378,7 @@ local function OnClaim(data, sender)
 end
 
 -- Before the roster is there nobody counts as officer or guild member: messages wait for it (at most 50)
-local blacklistWaiting = {}
+local blacklistWaiting, blacklistGuild = {}
 
 local function ApplyBlacklist(list)
   local guild = ns.GuildData()
@@ -338,10 +389,11 @@ local function ApplyBlacklist(list)
 end
 
 local function OnBlacklist(data)
-  local guild = ns.GuildData()
-  if not guild or (ns.Anon and ns.Anon.on) then return end
+  local guildKey = ns.GuildKey()
+  if not guildKey or type(data.e) ~= "table" or (ns.Anon and ns.Anon.on) then return end
   blacklistMessages = blacklistMessages + 1
   if #ns.Roster.Members() == 0 then
+    if blacklistGuild ~= guildKey then blacklistWaiting, blacklistGuild = {}, guildKey end
     if #blacklistWaiting < 50 then blacklistWaiting[#blacklistWaiting + 1] = data.e end
     return
   end
@@ -350,28 +402,27 @@ end
 
 ns.On("ROSTER", function()
   if #blacklistWaiting == 0 or #ns.Roster.Members() == 0 then return end
-  local waiting = blacklistWaiting
-  blacklistWaiting = {}
-  for _, list in ipairs(waiting) do ns.SafeCall(ApplyBlacklist, list) end
+  local waiting, guildKey = blacklistWaiting, blacklistGuild
+  blacklistWaiting, blacklistGuild = {}, nil
+  if guildKey == ns.GuildKey() then
+    for _, list in ipairs(waiting) do ns.SafeCall(ApplyBlacklist, list) end
+  end
 end)
 
--- The guild bank as far as it is newer than `since` (a time, nil: all of it). Too much for one message:
--- first without the tabs' contents, then fewer entries.
+-- Share the bank at the transport's actual part limit, splitting big snapshots without dropping tabs.
 function Sync.ShareBank(since)
   local guild = ns.GuildData()
   local bank = guild and guild.bank
   if type(bank) ~= "table" or not bank.at then return end
   bank = ns.Bank.Get(guild)
-  for _, try in ipairs({ { ns.Bank.WIRE_ENTRIES, true }, { ns.Bank.WIRE_ENTRIES, false }, { 80, false }, { 25, false } }) do
-    local data = ns.Bank.Excerpt(bank, since, try[1], try[2])
-    local size = #Proto.Encode("BANK", data, ns.Version())
-    Debug("bank: %d bytes with %d entries at most%s", size, try[1], size > MAX_BYTES and ", too much" or "")
-    if size <= MAX_BYTES then
-      Send("BANK", data)
-      seenBank, bankMessages = math.max(seenBank, bank.at), bankMessages + 1
-      return
-    end
+  local version = ns.Version()
+  local parts = ns.Bank.ShareParts(bank, since, function(data)
+    return Fits("BANK", data, version)
+  end)
+  for index, part in ipairs(parts) do
+    if Send("BANK", part, index > 1 and -1 or nil) then bankMessages = bankMessages + 1 end
   end
+  seenBank = math.max(seenBank, bank.at)
 end
 
 -- The account's characters in this guild as the own family records, one per player on the account
@@ -402,8 +453,8 @@ local function SendFamily(ownerKey)
   if type(rec) ~= "table" or not rec.ts then return end
   if IsOwnKey(ownerKey) and not ns.Settings().share then return end
   local owner = guild.members[ownerKey] and guild.members[ownerKey].name or ownerKey
-  Send("FAM", { m = owner, f = ns.Family.Wire(rec) })
-  seenFamilies[ownerKey] = math.max(seenFamilies[ownerKey] or 0, rec.ts)
+  local outbound = Send("FAM", { m = owner, f = ns.Family.Wire(rec) })
+  if outbound then RecordBroadcast(seenFamilies, ownerKey, rec.ts, outbound) end
 end
 
 -- A character's profession cooldowns (own ones only with settings.share)
@@ -415,8 +466,8 @@ local function SendCooldowns(key)
   if IsOwnKey(key) and not ns.Settings().share then return end
   local member, m = guild.members[key], ns.Roster.Find(key)
   local name = (member and member.name) or (m and ns.Names.Normalize(m.fullName)) or key
-  Send("CD", { m = name, c = ns.Cooldowns.Wire(rec) })
-  seenCooldowns[key] = math.max(seenCooldowns[key] or 0, rec.ts)
+  local outbound = Send("CD", { m = name, c = ns.Cooldowns.Wire(rec) })
+  if outbound then RecordBroadcast(seenCooldowns, key, rec.ts, outbound) end
 end
 
 -- Cooldowns of a character changed (the own ones, read in the game): share them
@@ -439,9 +490,11 @@ local function SendGear(key)
   if not rec and not tal then return end
   local member, m = guild.members[key], ns.Roster.Find(key)
   local name = (member and member.name) or (m and ns.Names.Normalize(m.fullName)) or key
-  Send("GEAR", { m = name, g = rec and ns.Gear.Wire(rec) or nil, k = tal and ns.Talents.Wire(tal) or nil })
-  if rec then seenGear[key] = math.max(seenGear[key] or 0, rec.ts) end
-  if tal then seenTalents[key] = math.max(seenTalents[key] or 0, tal.ts) end
+  local outbound = Send("GEAR", { m = name, g = rec and ns.Gear.Wire(rec) or nil, k = tal and ns.Talents.Wire(tal) or nil })
+  if outbound then
+    if rec then RecordBroadcast(seenGear, key, rec.ts, outbound) end
+    if tal then RecordBroadcast(seenTalents, key, tal.ts, outbound) end
+  end
 end
 
 -- Gear or talents of a member changed (own or read nearby): share them
@@ -455,8 +508,8 @@ local function SendStats(key)
   local stats = record and record.stats
   if type(stats) ~= "table" or not stats.ts or not stats.v then return end
   if IsOwnKey(key) and not ns.Settings().share then return end
-  Send("STAT", { m = record.name, s = ns.Stats.Wire(stats) })
-  seenStats[key] = math.max(seenStats[key] or 0, stats.ts)
+  local outbound = Send("STAT", { m = record.name, s = ns.Stats.Wire(stats) })
+  if outbound then RecordBroadcast(seenStats, key, stats.ts, outbound) end
 end
 
 -- Statistics of a member changed (own or read nearby): share them
@@ -482,77 +535,53 @@ local function OnSummary(data, sender)
   local guild = ns.GuildData()
   if not guild or ns.Names.Same(sender, ns.PlayerName()) then return end
   local senderKey = ns.Names.Key(sender)
+  local guildKey, since = ns.GuildKey(), broadcastSequence
+  local function After(delay, callback) AfterGuild(guildKey, delay, callback) end
   -- a slice of a big guild's summary covers the members of that slice only: what I know is compared
   -- for them alone (else everyone outside it would look missing at the sender)
   local slice = Proto.ValidSlice(data.r)
   local function Mine(map) return Proto.SliceMap(map, slice) end
-  local whole = not slice or slice[1] == 0 -- (bank and join dates: once, with the first slice)
-  local theirs = type(data.d) == "table" and data.d or {}
-  local mine = Mine(P.Digest(guild))
-  local offers = P.Outdated(mine, theirs)
-  for i = 1, math.min(#offers, MAX_OFFERS) do
-    local key = offers[i]
-    local myTs = mine[key]
-    C_Timer.After(2 + math.random() * 6 + i * 0.3, function()
-      if (seen[key] or 0) >= myTs then return end -- someone else already sent it
-      SendMember(key)
-    end)
-  end
-  -- families the same way (older Guild versions send no f)
-  if type(data.f) == "table" then
-    local myFamilies = Mine(ns.Family.Digest(guild))
-    local famOffers = P.Outdated(myFamilies, data.f)
-    for i = 1, math.min(#famOffers, MAX_OFFERS) do
-      local key = famOffers[i]
-      local myTs = myFamilies[key]
-      C_Timer.After(4 + math.random() * 6 + i * 0.3, function()
-        if (seenFamilies[key] or 0) >= myTs then return end
-        SendFamily(key)
+  local function Offer(mine, theirs, observations, share, delay)
+    local offers = FirstOffers(P.Outdated(mine, theirs), senderKey)
+    for i = 1, math.min(#offers, MAX_OFFERS) do
+      local key = offers[i]
+      After(delay + math.random() * 3 + (i - 1) * 0.35, function()
+        if not Covered(observations, key, mine[key], since) then share(key) end
       end)
     end
   end
-  -- join dates: one offer for all of them, when the two know different things (an older Guild sends
-  -- no j and could not use them). Once per state and member: a difference that stays (a member only
-  -- one of the two has in the roster yet) is not offered again on every summary.
+  local whole = not slice or slice[1] == 0 -- (bank and join dates: once, with the first slice)
+  Offer(Mine(P.Digest(guild)), data.d, seen, SendMember, 0.5)
+  -- families the same way (older Guild versions send no f)
+  if type(data.f) == "table" then
+    Offer(Mine(ns.Family.Digest(guild)), data.f, seenFamilies, SendFamily, 1.5)
+  end
+  -- An older client sends no j and cannot use join dates.
   if whole and type(data.j) == "table" then
     local digest = ns.Tenure.Digest(guild.joined)
-    local state = digest.n .. "/" .. digest.x .. "/" .. digest.s
-    if digest.n > 0 and ns.Tenure.Differs(digest, data.j) and joinOffered[senderKey] ~= state then
+    if digest.n > 0 and ns.Tenure.Differs(digest, data.j) then
       local before = joinMessages
-      C_Timer.After(5 + math.random() * 8, function()
+      After(2 + math.random() * 4, function()
         if joinMessages > before then return end -- someone else sent theirs meanwhile
-        joinOffered[senderKey] = state
         SendJoins()
       end)
     end
   end
-  -- the blacklist: the whole list once per pair of fingerprints, when this client knows more (a Guild
-  -- before it sends no x and could not use it)
+  -- The blacklist is merged by entry, including removals.
   if whole and type(data.x) == "table" then
     local myList = ns.Blacklist.Digest(guild.blacklist)
-    local pair = myList.n .. "/" .. myList.m .. "/" .. myList.s .. "|" .. tostring(data.x.n) .. "/" .. tostring(data.x.m)
-      .. "/" .. tostring(data.x.s)
-    if ns.Blacklist.Differs(myList, data.x) and ns.Blacklist.Ahead(myList, data.x) and blacklistOffered[senderKey] ~= pair then
-      blacklistOffered[senderKey] = pair
+    if myList.n > 0 and ns.Blacklist.Differs(myList, data.x) then
       local before = blacklistMessages
-      C_Timer.After(7 + math.random() * 8, function()
+      After(0.5 + math.random() * 3, function()
         if blacklistMessages > before then return end -- someone else sent theirs meanwhile
         Sync.ShareBlacklist()
+        blacklistMessages = blacklistMessages + 1
       end)
     end
   end
   -- cooldowns the same way (a Guild before them sends no c and could not use them)
   if type(data.c) == "table" then
-    local myCooldowns = Mine(ns.Cooldowns.Digest(guild.cooldowns, ns.Now()))
-    local cdOffers = P.Outdated(myCooldowns, data.c)
-    for i = 1, math.min(#cdOffers, MAX_OFFERS) do
-      local key = cdOffers[i]
-      local myTs = myCooldowns[key]
-      C_Timer.After(10 + math.random() * 8 + i * 0.5, function()
-        if (seenCooldowns[key] or 0) >= myTs then return end
-        SendCooldowns(key)
-      end)
-    end
+    Offer(Mine(ns.Cooldowns.Digest(guild.cooldowns, ns.Now())), data.c, seenCooldowns, SendCooldowns, 2)
   end
   -- gear the same way, behind the statistics (a Guild before it sends no g); talents ride with it, offered
   -- where the summary names older ones (a Guild before them sends no k)
@@ -575,8 +604,8 @@ local function OnSummary(data, sender)
       local key = gearOffers[i]
       local myTs, myTal = myGear[key], talentsWanted[key]
       gearOffered[key] = true
-      C_Timer.After(12 + math.random() * 8 + i * 0.5, function()
-        if (seenGear[key] or 0) >= myTs and (not myTal or (seenTalents[key] or 0) >= myTal) then return end
+      After(2 + math.random() * 3 + (i - 1) * 0.35, function()
+        if Covered(seenGear, key, myTs, since) and (not myTal or Covered(seenTalents, key, myTal, since)) then return end
         SendGear(key)
       end)
     end
@@ -587,8 +616,8 @@ local function OnSummary(data, sender)
       if not gearOffered[key] and n < MAX_OFFERS then
         n = n + 1
         local myTs = myTalents[key]
-        C_Timer.After(14 + math.random() * 8 + n * 0.5, function()
-          if (seenTalents[key] or 0) >= myTs then return end
+        After(2 + math.random() * 3 + (n - 1) * 0.35, function()
+          if Covered(seenTalents, key, myTs, since) then return end
           SendGear(key)
         end)
       end
@@ -606,10 +635,11 @@ local function OnSummary(data, sender)
   if not whole then
     Debug("bank: slice %d of %d from %s, the first one names the bank", slice[1] + 1, slice[2], sender)
   elseif theirDigest and ns.Bank.Newer(myBank, theirDigest) then
-    local theirBank, before = tonumber(theirDigest.ts) or 0, bankMessages
-    local wait = 6 + math.random() * 10
+    local theirBank = not ns.Bank.NeedsHistory(myBank, theirDigest) and (tonumber(theirDigest.ts) or 0) or 0
+    local before = bankMessages
+    local wait = 1 + math.random() * 4
     Debug("bank: I know more than %s, offering it in %d s", sender, wait)
-    C_Timer.After(wait, function()
+    After(wait, function()
       if bankMessages > before and seenBank >= myBank.at then -- someone else sent it meanwhile
         Debug("bank: not sent, someone else shared it meanwhile")
         return
@@ -622,16 +652,7 @@ local function OnSummary(data, sender)
   end
   -- statistics the same way (an older Guild sends no s: then offer nothing, it can't use them)
   if type(data.s) ~= "table" then return end
-  local myStats = Mine(ns.Stats.Digest(guild))
-  local statOffers = P.Outdated(myStats, data.s)
-  for i = 1, math.min(#statOffers, MAX_OFFERS) do
-    local key = statOffers[i]
-    local myTs = myStats[key]
-    C_Timer.After(8 + math.random() * 8 + i * 0.5, function()
-      if (seenStats[key] or 0) >= myTs then return end
-      SendStats(key)
-    end)
-  end
+  Offer(Mine(ns.Stats.Digest(guild)), data.s, seenStats, SendStats, 1)
 end
 
 local function OnStats(data, sender)
@@ -646,7 +667,7 @@ local function OnStats(data, sender)
     record.src = "relay"
   end
   local key = ns.Names.Key(data.m)
-  seenStats[key] = math.max(seenStats[key] or 0, record.ts)
+  RecordBroadcast(seenStats, key, record.ts)
   if ns.Stats.Merge(ns.Store.Member(guild, data.m), record) then ns.Fire("STATS", key) end
 end
 
@@ -657,7 +678,7 @@ local function OnFamily(data)
   local rec = ns.Family.Validate(data.f)
   if not rec then return end
   local key = ns.Names.Key(data.m)
-  seenFamilies[key] = math.max(seenFamilies[key] or 0, rec.ts)
+  RecordBroadcast(seenFamilies, key, rec.ts)
   if ns.Family.Merge(guild, data.m, rec) then ns.Fire("FAMILY") end
 end
 
@@ -682,7 +703,7 @@ local function OnCooldowns(data)
   local rec = ns.Cooldowns.Validate(data.c, ns.Now())
   if not rec then return end
   local key = ns.Names.Key(data.m)
-  seenCooldowns[key] = math.max(seenCooldowns[key] or 0, rec.ts)
+  RecordBroadcast(seenCooldowns, key, rec.ts)
   if type(guild.cooldowns) ~= "table" then guild.cooldowns = {} end
   if ns.Cooldowns.Merge(guild.cooldowns, key, rec) then ns.Fire("PROFS") end
 end
@@ -700,7 +721,7 @@ local function OnGear(data, sender)
       tal.src = "relay"
     end
     local key = ns.Names.Key(data.m)
-    seenTalents[key] = math.max(seenTalents[key] or 0, tal.ts)
+    RecordBroadcast(seenTalents, key, tal.ts)
     if type(guild.talents) ~= "table" then guild.talents = {} end
     if ns.Talents.Merge(guild.talents, key, tal) then
       ns.Fire("TALENTS", key)
@@ -715,7 +736,7 @@ local function OnGear(data, sender)
     rec.src = "relay"
   end
   local key = ns.Names.Key(data.m)
-  seenGear[key] = math.max(seenGear[key] or 0, rec.ts)
+  RecordBroadcast(seenGear, key, rec.ts)
   if type(guild.gear) ~= "table" then guild.gear = {} end
   if ns.Gear.Merge(guild.gear, key, rec) then
     ns.Fire("GEAR", key)
@@ -757,7 +778,7 @@ local function OnProfessions(data, sender)
   if not ns.Roster.IsMember(data.m) and #ns.Roster.Members() > 0 then return end
   local fromSelf = ns.Names.Same(sender, data.m)
   local member = ns.Store.Member(guild, data.m)
-  local changed = false
+  local changed, newest = false, 0
   local linksRight = Sync.ReadsLinksRight(Sync.UserVersion(sender))
   for skillText, raw in pairs(data.p) do
     local skillLine = tonumber(skillText)
@@ -769,7 +790,7 @@ local function OnProfessions(data, sender)
       elseif record.src ~= "link" then
         record.src = "relay"
       end
-      seen[key] = math.max(seen[key] or 0, record.ts)
+      if not P.CLASS_SKILLS[skillLine] then newest = math.max(newest, record.ts) end
       if P.Merge(member, skillLine, record, { isOwnChar = IsOwnKey(key) }) then changed = true end
       -- the specialization has rules of its own; the own characters' come from the game alone
       if not IsOwnKey(key) then
@@ -779,6 +800,7 @@ local function OnProfessions(data, sender)
       end
     end
   end
+  if newest > 0 then RecordBroadcast(seen, key, newest) end
   if changed then ns.Fire("PROFS") end
 end
 
@@ -801,8 +823,7 @@ function Sync.UserVersion(name)
 end
 
 local function SendHello(ask)
-  lastHello = GetTime()
-  Send("HI", { q = ask or nil })
+  if Send("HI", { q = ask or nil }) then lastHello = GetTime() end
 end
 
 -- "I use Guild" to the guild now (tests)
@@ -814,7 +835,7 @@ end
 -- Guild users mustn't answer at the same moment; one answer covers several askers in a row)
 local function OnHello(data)
   if not data.q then return end
-  C_Timer.After(1 + math.random() * 4, function()
+  AfterGuild(ns.GuildKey(), 0.25 + math.random() * 2, function()
     if GetTime() - lastHello < 5 then return end
     SendHello(false)
   end)
@@ -849,22 +870,55 @@ function Sync.OnAddonMessage(prefix, text, channel, sender)
   Sync.receiving = false
 end
 
--- After login: say what we know once the roster is there
-function Sync.Start()
-  MarkUser(ns.PlayerName(), ns.Version())
-  C_Timer.After(3 + math.random() * 3, function() ns.SafeCall(SendHello, true) end)
-  C_Timer.After(10 + math.random() * 10, function()
-    local ok, changed = pcall(UpdateOwnFamily)
-    ns.SafeCall(Sync.SendSummary)
-    if ns.Settings().share then
-      local me = ns.Names.Key(ns.PlayerName())
-      SendMember(me)
-      SendFamily(me)
-      for _, key in ipairs(ok and changed or {}) do
-        if key ~= me then SendFamily(key) end
-      end
-    end
+local function ContinueSync(guildKey)
+  AfterGuild(guildKey, 180 + math.random() * 120, function()
+    if Sync.Waiting() < MAX_OFFERS then Sync.SendSummary() end
+    ContinueSync(guildKey)
   end)
+end
+
+local function StartGuildSync()
+  if not started or ns.Stress.on then return end
+  local guildKey = ns.GuildKey()
+  if activeGuild and activeGuild ~= guildKey then
+    guildSession = guildSession + 1
+    activeGuild, lastHello = nil, -math.huge
+    assembler, blacklistWaiting, blacklistGuild, users = Proto.NewAssembler(), {}, nil, {}
+    ns.Fire("USERS")
+  end
+  if not guildKey or activeGuild == guildKey or not ns.Roster.IsMember(ns.PlayerName()) then return end
+  activeGuild = guildKey
+  -- Retry after startup and keep comparing digests at a low rate for guilds larger than one offer.
+  for _, seconds in ipairs({ 15, 45, 100 }) do
+    AfterGuild(guildKey, seconds + math.random() * 3, function()
+      if seconds == 15 then SendHello(true) end
+      Sync.SendSummary()
+    end)
+  end
+  ContinueSync(guildKey)
+
+  MarkUser(ns.PlayerName(), ns.Version())
+  SendHello(true)
+  Sync.SendSummary()
+
+  -- The roster and guild key can arrive after login, when the original skill scan had nowhere to write.
+  ns.SafeCall(ns.TradeSkill.ScanSkills)
+  ns.SafeCall(ns.GameCooldowns.Read)
+  local changed = UpdateOwnFamily()
+  local me = ns.Names.Key(ns.PlayerName())
+  SendMember(me)
+  SendFamily(me)
+  for _, key in ipairs(changed) do
+    if key ~= me then SendFamily(key) end
+  end
+end
+
+ns.On("ROSTER_SCAN", StartGuildSync)
+ns.On("GUILD", StartGuildSync)
+
+function Sync.Start()
+  started = true
+  StartGuildSync()
 end
 
 -- The players on this account were sorted anew (options, Core/Family.lua): the family records of the
