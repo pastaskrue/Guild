@@ -1,0 +1,91 @@
+## Interface: 16001
+## Title: Guild
+## Author: Conoar
+## X-License: GPL-3.0-or-later
+## Notes: Guild chat, roster, professions, events and bank.
+## Version: @project-version@
+## SavedVariables: GuildyDB
+## OptionalDeps: EllesmereUI, Spy
+## IconTexture: Interface\Icons\INV_Shirt_GuildTabard_01
+
+Libs\LibDeflate\LibDeflate.lua
+Libs\json\json.lua
+Core\Text.lua
+Core\Perf.lua
+Core\Names.lua
+Core\Store.lua
+Core\Census.lua
+Core\Professions.lua
+Core\Specs.lua
+Core\Cooldowns.lua
+Core\Search.lua
+Core\Protocol.lua
+Core\Manage.lua
+Core\Bank.lua
+Core\Grid.lua
+Core\Stats.lua
+Core\Gear.lua
+Core\Upgrades.lua
+Core\StatWeights.lua
+Core\Talents.lua
+Core\TalentTreeNames.lua
+Core\Family.lua
+Core\Activity.lua
+Core\Ding.lua
+Core\Tenure.lua
+Core\Blacklist.lua
+Core\Events.lua
+Core\GuildLog.lua
+Core\Anon.lua
+Core\Stress.lua
+Core\Runtime.lua
+Core\API.lua
+Game\Roster.lua
+Game\Blacklist.lua
+Game\Spy.lua
+Game\Events.lua
+Game\Chat.lua
+Game\Communities.lua
+Game\TradeSkill.lua
+Game\Cooldowns.lua
+Game\Harvest.lua
+Game\Sync.lua
+Game\Bank.lua
+Game\Prices.lua
+Game\Stats.lua
+Game\GearProbe.lua
+Game\Gear.lua
+Game\Talents.lua
+Game\ModelPool.lua
+Game\CpuProbe.lua
+Game\Activity.lua
+Game\Ding.lua
+Game\Creator.lua
+UI\Skin.lua
+UI\Gamepad.lua
+UI\Widgets.lua
+UI\Main.lua
+UI\Ding.lua
+UI\Board.lua
+UI\Popups.lua
+UI\ScorePanel.lua
+UI\CharacterPage.lua
+UI\Commands.lua
+UI\Notes.lua
+UI\ChatTimeline.lua
+UI\TabChat.lua
+UI\TabMembers.lua
+UI\OverviewCensus.lua
+UI\TabOverview.lua
+UI\TabProfessions.lua
+UI\TabInfo.lua
+UI\TabRanks.lua
+UI\TabBank.lua
+UI\TabBlacklist.lua
+UI\TabEvents.lua
+UI\BankWidgets.lua
+UI\BankContents.lua
+UI\TabCommunities.lua
+UI\Options.lua
+UI\Shots.lua
+Core\Init.lua
