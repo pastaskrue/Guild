@@ -20,18 +20,21 @@ read_globals = {
   "date", "issecretvalue", "wipe",
 
   -- API namespaces and enums
-  "C_AccountServices", "C_AddOns", "C_ChatInfo", "C_Club", "C_CreatureInfo", "C_CurrencyInfo", "C_GuildInfo", "C_Item",
+  "C_AccountServices", "C_AddOns", "C_ChatInfo", "C_Club", "C_CreatureInfo", "C_CurrencyInfo", "C_GuildBank", "C_GuildInfo", "C_Item",
   "C_PartyInfo", "C_SkillInfo", "C_Spell", "C_Timer", "C_TradeSkillUI", "Enum",
 
   -- Functions
   "BreakUpLargeNumbers", "CanEditGuildInfo", "CanInspect", "ClearAchievementComparisonUnit", "ClearInspectPlayer", "CanEditMOTD", "CanEditPublicNote", "CanGuildDemote", "CanGuildInvite", "CanGuildPromote",
   "CanGuildRemove", "CreateColor", "CreateDataProvider", "CreateFrame", "CreateScrollBoxListLinearView",
-  "GetAchievementInfo", "GetCategoryInfo", "GetCategoryNumAchievements", "GetClassInfo", "GetComparisonStatistic", "GetGuildEventInfo", "GetGuildInfo", "GetGuildRosterInfo",
-  "GetGuildRosterLastOnline", "GetInventoryItemLink", "GetNormalizedRealmName", "GetNumClasses", "GetNumGuildEvents", "GetNumGuildMembers",
+  "GetAchievementInfo", "GetCategoryInfo", "GetCategoryNumAchievements", "GetClassInfo", "GetComparisonStatistic", "GetGuildBankItemInfo", "GetGuildBankMoney",
+  "GetGuildBankMoneyTransaction", "GetGuildBankTabCost", "GetGuildBankTabInfo", "GetGuildBankTransaction",
+  "GetGuildBankWithdrawMoney", "GetGuildEventInfo", "GetGuildInfo", "GetGuildRosterInfo",
+  "GetGuildRosterLastOnline", "GetInventoryItemLink", "GetNormalizedRealmName", "GetNumClasses", "GetNumGuildBankMoneyTransactions", "GetNumGuildBankTabs",
+  "GetNumGuildBankTransactions", "GetNumGuildEvents", "GetNumGuildMembers",
   "GetPlayerLink", "GetProfessionInfo", "GetProfessions", "GetPVPLifetimeStats", "GetServerTime",
   "GetStatistic", "GetStatisticsCategoryList", "GetTime", "GuildControlGetNumRanks", "GuildControlGetRankName",
   "GuildControlSaveRank", "GuildControlSetRank", "GuildControlSetRankFlag", "InCombatLockdown", "IsGuildLeader", "IsInGuild", "NotifyInspect",
-  "PanelTemplates_SetNumTabs", "PanelTemplates_SetTab", "PanelTemplates_TabResize", "PlaySound", "QueryGuildEventLog",
+  "PanelTemplates_SetNumTabs", "PanelTemplates_SetTab", "PanelTemplates_TabResize", "PlaySound", "QueryGuildBankLog", "QueryGuildBankTab", "QueryGuildEventLog",
   "SetAchievementComparisonUnit", "SetItemRef", "SetLargeGuildTabardTextures", "StaticPopup_Show", "UnitClass", "UnitGUID", "UnitName",
 
   -- Frames, mixins and utilities
@@ -41,7 +44,7 @@ read_globals = {
 
   -- Constants and strings
   "ACCEPT", "CANCEL", "CLASS_ICON_TCOORDS", "ChatTypeInfo", "DISABLED_FONT_COLOR", "ERR_GUILD_PERMISSIONS",
-  "HIGHLIGHT_FONT_COLOR", "NO", "NORMAL_FONT_COLOR", "RAID_CLASS_COLORS", "SOUNDKIT", "YES",
+  "HIGHLIGHT_FONT_COLOR", "MAX_GUILDBANK_TABS", "NO", "NORMAL_FONT_COLOR", "RAID_CLASS_COLORS", "SOUNDKIT", "YES",
 }
 
 -- The tests run outside the game with a few stand-ins for its API.

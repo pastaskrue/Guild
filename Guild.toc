@@ -24,6 +24,7 @@ Game\Reagents.lua
 Game\CraftRequests.lua
 Game\GuildInfo.lua
 Game\Ranks.lua
+Game\Bank.lua
 
 UI\Widgets.lua
 UI\Table.lua
