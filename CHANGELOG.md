@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## Unreleased
 
+## [2.0.2] - 2026-11-28
+
+### Changed
+
+- Removed the Options window and its customization controls. The sync indicator sits beside the close button.
+- Replaced the manual profession scan with a disabled **Crafting requests** button.
+
+### Fixed
+
+- Read known profession skills and recipes in the background and retry missing character profiles with online guildmates.
+- Give duel win-rate bars the same full width for every player with recorded duels.
+
 ## [2.0.1] - 2026-11-28
 
 ### Added
