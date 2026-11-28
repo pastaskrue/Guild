@@ -231,161 +231,12 @@ local function Build(panel)
   end
   view.Search = search
 
-  view.Harvest = W.Button(page.Bar, L.HARVEST, function()
-    if ns.Harvest.IsRunning() then ns.Harvest.Stop() else ns.Harvest.Start() end
-  end, 150, { small = true, fit = { L.HARVEST, L.HARVEST_STOP } })
-  page:Right(view.Harvest)
-  W.Tooltip(view.Harvest, L.HARVEST, L.HARVEST_TIP)
+  local requests = W.Button(page.Bar, L.CRAFTING_REQUESTS, nil, 150, { small = true })
+  requests:Disable()
+  page:Right(requests)
 
   -- where the data comes from, or the number of search results: between the search and the button
   view.Info = page:Fill(W.Text(page.Bar, "GameFontDisableSmall"))
-
-  -- status column while reading members: current look and the latest results ----------------------------
-  local status = W.Box(panel)
-  status:SetPoint("TOPRIGHT", 0, 0)
-  status:SetPoint("BOTTOMRIGHT", 0, 0)
-  status:SetWidth(BOOK_W + 100)
-  status.Title = W.Text(status, "GameFontNormal", L.HARVEST_STATUS)
-  status.Title:SetPoint("TOPLEFT", 10, -8)
-  -- after a run: close the results to get the recipe book back (the next run shows them again)
-  status.Close = ns.Skin.Apply("CloseButton", ns.CreateFrame("Button", nil, status, "UIPanelCloseButton"))
-  status.Close:SetSize(24, 24)
-  status.Close:SetPoint("TOPRIGHT", -2, -2)
-  status.Close:SetScript("OnClick", function()
-    view.statusClosed = true
-    view:Refresh()
-  end)
-  W.Tooltip(status.Close, L.HARVEST_CLOSE)
-  status.Progress = W.Text(status, "GameFontHighlightSmall")
-  status.Progress:SetPoint("TOPLEFT", 10, -28)
-  status.Progress:SetPoint("RIGHT", -10, 0)
-  -- progress bar: looks done of looks planned, with an estimate of the time left
-  local bar = ns.CreateFrame("StatusBar", nil, status)
-  bar:SetPoint("TOPLEFT", status.Progress, "BOTTOMLEFT", 0, -6)
-  bar:SetPoint("RIGHT", -10, 0)
-  bar:SetHeight(16)
-  bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
-  bar:SetStatusBarColor(0.83, 0.63, 0.09)
-  bar:SetMinMaxValues(0, 1)
-  bar.Back = bar:CreateTexture(nil, "BACKGROUND")
-  bar.Back:SetAllPoints()
-  bar.Back:SetColorTexture(0, 0, 0, 0.5)
-  bar.Text = W.Text(bar, "GameFontHighlightSmall")
-  bar.Text:SetPoint("CENTER")
-  status.Bar = bar
-  status.Current = W.Text(status, "GameFontHighlight")
-  status.Current:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -6)
-  status.Current:SetPoint("RIGHT", -10, 0)
-  status.Current:SetWordWrap(false)
-  status.Hint = W.Text(status, "GameFontDisableSmall", L.HARVEST_RESULTS)
-  status.Hint:SetPoint("TOPLEFT", status.Current, "BOTTOMLEFT", 0, -10)
-  -- one row per member: one icon per profession looked at (bright with the recipe count = book read,
-  -- faded = doesn't have it, faded with "?" = no answer), a short summary; details on hover
-  local MAX_ICONS = 8
-  local ICON_X = 100
-  local SUMMARY_X = ICON_X + MAX_ICONS * 20 + 4
-
-  local function LookLine(e)
-    local text, note
-    if e.result == "found" then
-      text = GREEN .. L.HARVEST_FOUND:format(e.recipes or 0, e.rank or 0) .. "|r"
-    elseif e.result == "silent" then
-      text, note = "|cffff9933" .. L.HARVEST_SILENT .. "|r", L.HARVEST_DETAIL_SILENT
-    elseif e.result == "absent" then
-      text, note = "|cff999999" .. L.HARVEST_ABSENT .. "|r", L.HARVEST_DETAIL_ABSENT
-    elseif e.result == "retry" then
-      text, note = "|cffff9933" .. L.HARVEST_NO_ANSWER .. "|r", L.HARVEST_DETAIL_RETRY
-    else
-      text, note = "|cffff9933" .. L.HARVEST_NO_ANSWER .. "|r", L.HARVEST_DETAIL_NO_ANSWER
-    end
-    local line = (e.skill or "?") .. ": " .. text .. " " .. MUTED .. "(" .. tostring(e.seconds or "?") .. " s, "
-      .. L.HARVEST_LOOK:format(e.look or 0, e.of or 0) .. ")|r"
-    return note and (line .. "\n   " .. MUTED .. note .. "|r") or line
-  end
-
-  status.Log = W.ScrollList(status, 24, function(row)
-    row.Name = W.Text(row, "GameFontHighlightSmall")
-    row.Name:SetPoint("LEFT", 4, 0)
-    row.Name:SetWidth(ICON_X - 8)
-    row.Name:SetWordWrap(false)
-    row.Icons = {}
-    for i = 1, MAX_ICONS do
-      local icon = row:CreateTexture(nil, "ARTWORK")
-      icon:SetSize(18, 18)
-      icon:SetPoint("LEFT", ICON_X + (i - 1) * 20, 0)
-      icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-      icon.Mark = W.Text(row, "NumberFontNormalSmall")
-      icon.Mark:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", 2, -1)
-      row.Icons[i] = icon
-    end
-    row.Summary = W.Text(row, "GameFontHighlightSmall")
-    row.Summary:SetPoint("LEFT", SUMMARY_X, 0)
-    row.Summary:SetPoint("RIGHT", -4, 0)
-    row.Summary:SetWordWrap(false)
-    row:EnableMouse(true)
-    row:SetScript("OnEnter", function(self)
-      if not self.Tip then return end
-      GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-      GameTooltip:SetText(self.TipTitle or "", 1, 0.82, 0)
-      for _, line in ipairs(self.Tip) do GameTooltip:AddLine(line, 1, 1, 1, true) end
-      GameTooltip:Show()
-    end)
-    row:SetScript("OnLeave", function() GameTooltip:Hide() end)
-  end, function(row, item)
-    for _, icon in ipairs(row.Icons) do
-      icon:Hide()
-      icon.Mark:SetText("")
-    end
-    if item.kind == "server" then
-      local e = item.entry
-      row.Name:SetText("|cffff9933" .. L.HARVEST_SERVER_BAD:format(tostring(e.server)) .. "|r")
-      row.Name:SetWidth(SUMMARY_X - 8)
-      row.Summary:SetText(MUTED .. L.HARVEST_SERVER_BAD_SHORT:format(e.skipped or 0) .. "|r")
-      row.TipTitle = L.HARVEST_SERVER_BAD:format(tostring(e.server))
-      row.Tip = { L.HARVEST_SERVER_BAD_DETAIL:format(e.misses or 0, e.skipped or 0) }
-      return
-    end
-    row.Name:SetWidth(ICON_X - 8)
-    row.Name:SetText(W.ClassName(item.member, item.classFile))
-    local books, recipes, silent = 0, 0, 0
-    local tip = {}
-    for i, e in ipairs(item.looks) do
-      local icon = row.Icons[i]
-      if icon then
-        icon:SetTexture(ns.Professions.ICONS[e.skillLine])
-        icon:Show()
-        local found = e.result == "found"
-        icon:SetDesaturated(not found)
-        icon:SetAlpha(found and 1 or 0.35)
-        if found then
-          icon.Mark:SetText(GREEN .. (e.recipes or 0) .. "|r")
-        elseif e.result ~= "absent" then
-          icon.Mark:SetText("|cffff9933?|r")
-        end
-      end
-      if e.result == "found" then
-        books, recipes = books + 1, recipes + (e.recipes or 0)
-      elseif e.result ~= "absent" then
-        silent = silent + 1
-      end
-      tip[#tip + 1] = LookLine(e)
-    end
-    local summary
-    if books > 0 then
-      summary = GREEN .. L.HARVEST_SUM_FOUND:format(recipes) .. "|r"
-    elseif silent > 0 then
-      summary = "|cffff9933" .. L.HARVEST_SUM_SILENT .. "|r"
-    else
-      summary = "|cff999999" .. L.HARVEST_SUM_NONE .. "|r"
-    end
-    row.Summary:SetText(summary)
-    row.TipTitle = item.member .. (item.server and ("  " .. MUTED .. L.HARVEST_SERVER:format(item.server) .. "|r") or "")
-    row.Tip = tip
-  end)
-  status.Log:SetPoint("TOPLEFT", status.Hint, "BOTTOMLEFT", -4, -4)
-  status.Log:SetPoint("BOTTOMRIGHT", -26, 6)
-  status:Hide()
-  view.Status = status
 
   -- rail: one row per profession ------------------------------------------------------------------------
   local rail = W.Box(panel)
@@ -770,72 +621,15 @@ local function Build(panel)
 
   -- rendering -------------------------------------------------------------------------------------------
 
-  -- members box: between the rail and the book, or the status column while reading
-  function view:Layout(statusShown, searching)
-    self.Status:SetShown(statusShown)
-    self.BookBox:SetShown(not statusShown and not searching)
+  function view:Layout(searching)
+    self.BookBox:SetShown(not searching)
     self.MembersBox:ClearAllPoints()
     self.MembersBox:SetPoint("TOPLEFT", rail, "TOPRIGHT", W.GAP, 0)
-    if statusShown then
-      self.MembersBox:SetPoint("BOTTOMRIGHT", self.Status, "BOTTOMLEFT", -W.GAP, 0)
-    elseif searching then
+    if searching then
       self.MembersBox:SetPoint("BOTTOMRIGHT", 0, 0)
     else
       self.MembersBox:SetPoint("BOTTOMRIGHT", self.BookBox, "BOTTOMLEFT", -W.GAP, 0)
     end
-  end
-
-  function view:RenderStatus()
-    local log = ns.Harvest.log
-    local running = ns.Harvest.IsRunning()
-    if not (running or #log > 0) or (self.statusClosed and not running) then return end
-    self.Status.Bar:SetShown(running)
-    if running then
-      local done, total, found, look, looks, left = ns.Harvest.Progress()
-      self.Status.Bar:SetValue(looks > 0 and look / looks or 0)
-      local eta = left >= 60 and L.HARVEST_ETA:format(math.floor(left / 60 + 0.5)) or L.HARVEST_ETA_SHORT
-      self.Status.Bar.Text:SetText(L.HARVEST_BAR:format(look, looks) .. ns.L.SEP .. eta)
-      self.Status.Current:ClearAllPoints()
-      self.Status.Current:SetPoint("TOPLEFT", self.Status.Bar, "BOTTOMLEFT", 0, -6)
-      self.Status.Current:SetPoint("RIGHT", -10, 0)
-      local progress = L.HARVEST_PROGRESS:format(done, total, found)
-      if (ns.Harvest.users or 0) > 0 then progress = progress .. "\n" .. L.HARVEST_USERS:format(ns.Harvest.users) end
-      if (ns.Harvest.otherRealm or 0) > 0 then progress = progress .. "\n" .. L.HARVEST_OTHER_SERVER:format(ns.Harvest.otherRealm) end
-      self.Status.Progress:SetText(progress)
-      local name, skill, classFile = ns.Harvest.Current()
-      local wait, slowed = ns.Harvest.Waiting()
-      if ns.Harvest.InCombatPause() then
-        self.Status.Current:SetText("|cffff9933" .. L.HARVEST_COMBAT .. "|r")
-      elseif name then
-        self.Status.Current:SetText(L.HARVEST_NOW:format(W.ClassName(name, classFile), skill))
-      elseif slowed and wait then
-        self.Status.Current:SetText("|cffff9933" .. L.HARVEST_SLOWED:format(math.ceil(wait)) .. "|r")
-      else
-        self.Status.Current:SetText(L.HARVEST_WAITING)
-      end
-    else
-      local idle = L.HARVEST_IDLE
-      if (ns.Harvest.otherRealm or 0) > 0 then idle = L.HARVEST_OTHER_SERVER:format(ns.Harvest.otherRealm) .. "\n" .. idle end
-      if (ns.Harvest.users or 0) > 0 then idle = L.HARVEST_USERS:format(ns.Harvest.users) .. "\n" .. idle end
-      self.Status.Progress:SetText(idle)
-      self.Status.Current:SetText("")
-      self.Status.Current:ClearAllPoints()
-      self.Status.Current:SetPoint("TOPLEFT", self.Status.Progress, "BOTTOMLEFT", 0, -6)
-      self.Status.Current:SetPoint("RIGHT", -10, 0)
-    end
-    -- the log is newest first: consecutive looks at one member become one row (looks in the order made)
-    local rows = {}
-    for _, e in ipairs(log) do
-      local last = rows[#rows]
-      if e.result == "serverbad" then
-        rows[#rows + 1] = { kind = "server", entry = e }
-      elseif last and last.kind == "member" and last.member == e.member then
-        table.insert(last.looks, 1, e)
-      else
-        rows[#rows + 1] = { kind = "member", member = e.member, classFile = e.classFile, server = e.server, looks = { e } }
-      end
-    end
-    self.Status.Log:SetItems(rows)
   end
 
   -- the buttons, the search and the list below the extra line (off = its height)
@@ -1011,16 +805,10 @@ local function Build(panel)
     self.Info:SetText(L.RESULTS_COUNT:format(#results))
   end
 
-  function view:Refresh(event)
+  function view:Refresh()
     placeholders = nil -- new recipes may have come in
-    local running = ns.Harvest.IsRunning()
-    self.Harvest:SetText(running and L.HARVEST_STOP or L.HARVEST)
     local searching = ns.Search.Normalize(self.query) ~= ""
-    if running then self.statusClosed = nil end
-    self.Status.Close:SetShown(not running)
-    self:Layout(running or (#ns.Harvest.log > 0 and not self.statusClosed), searching)
-    self:RenderStatus()
-    if event == "HARVEST" and running then return end
+    self:Layout(searching)
     local groups = Groups()
     self.Rail:SetItems(groups)
     if searching then

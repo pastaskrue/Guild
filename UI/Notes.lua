@@ -772,7 +772,7 @@ local function Dock()
   if not (detail and window) then return end
   local left, top, right = window:GetLeft(), window:GetTop(), window:GetRight()
   if not (left and top and right) then return end
-  -- Guild's edges in the panel's units: Guild's window may have a size of its own (UI.SetScale)
+  -- Convert Guild's window edges into the panel's units.
   local own, theirs = window.GetEffectiveScale and window:GetEffectiveScale(), detail.GetEffectiveScale and detail:GetEffectiveScale()
   if type(own) == "number" and type(theirs) == "number" and theirs > 0 then
     local factor = own / theirs

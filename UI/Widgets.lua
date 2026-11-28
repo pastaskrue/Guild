@@ -611,7 +611,7 @@ function W.OpenMenu(anchor, items, width, rebuild)
   end
   for i = #items + 1, #menu.buttons do menu.buttons[i]:Hide() end
   menu:SetSize(width, #items * MENU_ROW + 12)
-  -- as large as what it opens from (Guild's window may have a size of its own, UI.SetScale)
+  -- Match the scale of the window that opened the menu.
   local own, base = anchor.GetEffectiveScale and anchor:GetEffectiveScale(), UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()
   if menu.SetScale and type(own) == "number" and type(base) == "number" and own > 0 and base > 0 then menu:SetScale(own / base) end
   menu:ClearAllPoints()
@@ -820,7 +820,7 @@ function W.ResizeGrip(frame, onDone)
     if not maxH or maxH <= 0 then maxH = math.huge end
     -- never larger than the screen (the side tabs need some room on the right). The screen, not the
     -- parent: Guild's window is a child of Blizzard's much smaller guild window (UI/Main.lua)
-    -- in the frame's own units: it may be drawn larger or smaller than the screen's (UI.SetScale)
+    -- Convert the screen dimensions to the frame's own units.
     local screenW, screenH = UIParent:GetWidth(), UIParent:GetHeight()
     local own, base = frame:GetEffectiveScale(), UIParent:GetEffectiveScale()
     local unit = (type(own) == "number" and type(base) == "number" and own > 0 and base > 0) and own / base or 1

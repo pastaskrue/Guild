@@ -6,7 +6,6 @@ local UI = ns.UI
 
 local function Tab(key)
   return function()
-    UI.HideOptions()
     UI.SelectTab(key)
   end
 end
@@ -16,13 +15,6 @@ local function Overview(key)
     Tab("overview")()
     local view = UI.TabView("overview")
     if view then view:SetPage(key) end
-  end
-end
-
-local function Options(key, tab)
-  return function()
-    UI.SelectTab(tab)
-    UI.ShowOptions(key)
   end
 end
 
@@ -47,10 +39,6 @@ UI.SHOTS = {
     Tab("members")()
     UI.ShowMember(ns.Roster.Me())
   end },
-  { "options-general", Options("general", "members") },
-  { "options-chat", Options("chat", "chat") },
-  { "options-members", Options("members", "members") },
-  { "options-professions", Options("professions", "professions") },
 }
 
 -- Supply sample bank data while taking screenshots. The bank's saved data is untouched.
@@ -124,7 +112,6 @@ end
 
 local function Bank(page, extra)
   return function()
-    UI.HideOptions()
     ns.Widgets.CloseMenu()
     local bank, mine = SampleBank()
     UI.bankShot = { bank = bank, mine = mine, page = page }
@@ -142,10 +129,6 @@ UI.BANK_SHOTS = {
   { "bank-contents-grid", Bank("contents", { contents = "grid" }) },
   { "bank-members", Bank("members") },
   { "bank-empty", Bank("overview", { empty = true }) },
-  { "bank-options", function()
-    Bank("overview")()
-    UI.ShowOptions("bank")
-  end },
 }
 UI.SHOTS[#UI.SHOTS + 1] = { "bank-overview", Bank("overview") }
 UI.SHOTS[#UI.SHOTS + 1] = { "bank-contents", Bank("contents") }
@@ -157,7 +140,7 @@ end
 -- A plain dark sheet over the whole screen, right behind Guild: the pictures show the window alone,
 -- without the game world, the action bars and the game's own chat. It sits one level below Guild's
 -- window in its strata (one level below Blizzard's guild window, action bars and quest tracker still
--- showed: first run, 2026-11-10); Guild's options are in a higher strata. Blizzard's own parts shown
+-- showed: first run, 2026-11-10). Blizzard's own parts shown
 -- inside Guild (the rank editor, the member panel) lie below Guild and are covered too.
 -- /guildpanel shots backdrop switches it on and off for pictures taken by hand.
 local backdrop
@@ -250,7 +233,6 @@ function UI.TakeShots(shots)
   C_Timer.After(#shots * STEP, function()
     running = nil
     if status and status.RegisterEvent then status:RegisterEvent("SCREENSHOT_SUCCEEDED") end
-    UI.HideOptions()
     UI.bankShot = nil
     ns.Widgets.CloseMenu()
     if not hadBackdrop then Backdrop(false) end

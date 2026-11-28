@@ -119,12 +119,9 @@ Names.Trim = Trim
 function Names.Normalize(name)
   if type(name) ~= "string" then return "" end
   name = Trim(name)
-  if name:find(" ", 1, true) then
-    local cut = name:find("-", 1, true)
-    if cut then name = name:sub(1, cut - 1) end
-  else
-    name = name:gsub("%-", " ", 1)
-  end
+  if not name:find(" ", 1, true) then name = name:gsub("%-", " ", 1) end
+  local cut = name:find("-", 1, true)
+  if cut then name = name:sub(1, cut - 1) end
   return (Trim(name):gsub("%s+", " "))
 end
 
@@ -143,12 +140,11 @@ function Names.FromUnit(name, lastName)
 end
 
 -- Name as the server expects it in slash commands: Forever's "First Last" is "First-Last" there.
--- Names that already carry a "-" are left alone.
+-- Keep a realm suffix and names whose character part is already hyphenated.
 function Names.ToServer(name)
   if type(name) ~= "string" then return "" end
   name = Trim(name):gsub("%s+", " ")
-  if name:find("-", 1, true) then return name end
-  return (name:gsub(" ", "-", 1))
+  return (name:gsub("^([^%s%-]+) ", "%1-", 1))
 end
 
 -- Keys are asked for the same few thousand names again and again (every roster scan keys every member,

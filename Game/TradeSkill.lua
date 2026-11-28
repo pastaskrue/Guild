@@ -1,5 +1,6 @@
--- Profession data of the player's own characters (skill list on login, recipes when a profession
--- window is open) and of others from profession links in chat. Writes into the guild's member records
+-- Profession data of the player's own characters and of others from profession links in chat.
+-- Uses the client's own skills and known recipes, plus any trade books the player opens normally.
+-- Writes into the guild's member records
 -- and fires ns "PROFS"; own changes are handed to Sync.
 local _, ns = ...
 local P = ns.Professions
@@ -254,42 +255,43 @@ local function IsOwnChar(m)
 end
 
 -- Stores scanned data for a profession when something changed; recipes nil = unknown (keep old list)
-local function StoreOwn(skillLine, rank, max, recipes)
+local function StoreOwn(skillLine, rank, max, recipes, ownOnly)
   if not skillLine then return end
+  local target = not ownOnly and scanTarget or nil
   local member
-  if scanTarget then
+  if target then
     local guild = ns.GuildData()
-    member = guild and ns.Store.Member(guild, scanTarget.name)
+    member = guild and ns.Store.Member(guild, target.name)
   else
     member = OwnMember()
   end
   if not member then return end
   if recipes then table.sort(recipes) end
-  if scanTarget then
+  if target then
     -- the book that was open before, still showing in the window of the link just clicked
     if expectedSkill and skillLine ~= expectedSkill then
       rejected = true
       return
     end
     local last = lastBook
-    if recipes and last and last.key ~= scanTarget.key and last.skillLine == skillLine and last.rank == rank
+    if recipes and last and last.key ~= target.key and last.skillLine == skillLine and last.rank == rank
       and #recipes >= SAME_BOOK_MIN and GetTime() - last.at < SAME_BOOK_SECONDS and SameList(last.recipes, recipes) then
       rejected = true
       return
     end
-    if recipes then lastBook = { key = scanTarget.key, skillLine = skillLine, rank = rank, recipes = recipes, at = GetTime() } end
+    if recipes then lastBook = { key = target.key, skillLine = skillLine, rank = rank, recipes = recipes, at = GetTime() } end
   end
   local existing = member.profs[skillLine]
   if existing and existing.rank == rank and existing.max == max and (recipes == nil or SameList(existing.recipes, recipes)) then
     return
   end
-  local src = scanTarget and "link" or "scan"
+  local src = target and "link" or "scan"
   local record = P.ValidateRecord({ ts = ns.Now(), src = src, rank = rank, max = max, recipes = recipes })
-  if record and P.Merge(member, skillLine, record, { isOwnChar = not scanTarget }) then
-    if scanTarget then InferSpec(member.profs[skillLine], skillLine) end
+  if record and P.Merge(member, skillLine, record, { isOwnChar = not target }) then
+    if target then InferSpec(member.profs[skillLine], skillLine) end
     ns.Fire("PROFS")
     if ns.Sync then
-      if scanTarget then ns.Sync.Share(scanTarget.key) else ns.Sync.OwnChanged() end
+      if target then ns.Sync.Share(target.key) else ns.Sync.OwnChanged() end
     end
   end
 end
@@ -299,24 +301,6 @@ function TradeSkill.OnLinkClicked(link)
   if ns.IsSecret(link) or type(link) ~= "string" or link:sub(1, 6) ~= "trade:" then return end
   local parsed = P.ParseTradeLinks("|H" .. link .. "|h")[1]
   if parsed and parsed.guid then pendingLink = { guid = parsed.guid, skillLine = parsed.skillLine, at = GetTime() } end
-end
-
--- Forgets what Guild knows of a member's professions, so the next reading starts from nothing: for a
--- member whose professions are wrong (an older Guild stored the book of another member on them).
--- Everything read or received before this moment stays out (Professions.Merge); the marks "does not
--- have it" and "does not answer" go too, so the next run asks for every profession again.
-function TradeSkill.Forget(m)
-  local guild = ns.GuildData()
-  local member = guild and m and guild.members[m.key]
-  if not member then return false end
-  for skillLine, rec in pairs(member.profs or {}) do
-    if rec.src ~= "note" then member.profs[skillLine] = nil end
-  end
-  member.profsCleared = ns.Now()
-  if type(guild.absent) == "table" then guild.absent[m.key] = nil end
-  if type(guild.silent) == "table" then guild.silent[m.key] = nil end
-  ns.Fire("PROFS")
-  return true
 end
 
 -- TRADE_SKILL_CLOSE: a later own window must not be taken for the linked one
@@ -385,28 +369,108 @@ local function PruneOwn(present)
   end
 end
 
--- The rogue's Lockpicking and Poisons: the profession list doesn't have them, the skill list does. A
--- character never loses them, so they always count as present (nothing prunes them, also not while the
--- skill list is still empty right after login).
-local function ScanClassSkills(present)
+local function ReadSkillRank(skillLine)
   local skillInfo = rawget(_G, "C_SkillInfo")
   local byID = type(skillInfo) == "table" and rawget(skillInfo, "GetSkillLineInfoByID")
+  local info = ns.Try(byID, skillLine)
+  if not ns.IsSecret(info) and type(info) == "table" and not ns.AnySecret(info.rank, info.maxRank)
+    and type(info.rank) == "number" and info.rank > 0 then
+    return info.rank, type(info.maxRank) == "number" and info.maxRank or nil
+  end
+  local trade = rawget(_G, "C_TradeSkillUI")
+  info = trade and ns.Try(trade.GetProfessionInfoBySkillLineID, skillLine)
+  if not ns.IsSecret(info) and type(info) == "table" and not ns.AnySecret(info.skillLevel, info.maxSkillLevel)
+    and type(info.skillLevel) == "number" and info.skillLevel > 0 then
+    return info.skillLevel, type(info.maxSkillLevel) == "number" and info.maxSkillLevel or nil
+  end
+end
+
+-- The skill-by-ID API covers Forever clients that expose no legacy skill list and works with folded headers.
+local function ScanDirectSkills(present, ranks)
   for skillLine in pairs(P.CLASS_SKILLS) do
-    present[skillLine] = true
-    local info = byID and ns.Try(byID, skillLine)
-    if type(info) == "table" and not ns.AnySecret(info.rank, info.maxRank) and type(info.rank) == "number"
-      and info.rank > 0 then
-      StoreOwn(skillLine, info.rank, type(info.maxRank) == "number" and info.maxRank or nil, nil)
+    present[skillLine] = true -- Class skills cannot be unlearned.
+  end
+  for skillLine in pairs(P.SKILL_LINES) do
+    local rank, max = ReadSkillRank(skillLine)
+    if rank then
+      present[skillLine] = true
+      ranks[skillLine] = true
+      StoreOwn(skillLine, rank, max)
     end
   end
 end
 
--- Skill levels of all professions of the current character (no recipes). Professions it no longer has
+local function RecipeProfession(trade, id)
+  local info = ns.Try(trade.GetProfessionInfoByRecipeID, id)
+  if ns.IsSecret(info) or type(info) ~= "table" or ns.AnySecret(info.parentProfessionID, info.professionID) then return end
+  if P.SKILL_LINES[info.parentProfessionID] then return info.parentProfessionID end
+  if P.SKILL_LINES[info.professionID] then return info.professionID end
+end
+
+local function ReadRecipe(trade, id, known)
+  if ns.IsSecret(id) or type(id) ~= "number" or id <= 0 or P.SPELL_TO_SKILL[id] then return end
+  local recipe = ns.Try(trade.GetRecipeInfo, id)
+  if ns.IsSecret(recipe) or type(recipe) ~= "table" or ns.AnySecret(recipe.learned, recipe.isDummyRecipe,
+    recipe.isGatheringRecipe, recipe.isRecraft, recipe.isSalvageRecipe) then return end
+  if (known or recipe.learned == true) and not (recipe.isDummyRecipe or recipe.isGatheringRecipe
+    or recipe.isRecraft or recipe.isSalvageRecipe) then return recipe end
+end
+
+-- A window-free read can be partial. Add the recipes we can verify without clearing the complete book.
+local function AddOwnRecipes(skillLine, learned)
+  if not next(learned) then return end
+  local member = OwnMember()
+  if not member then return end
+  local old = member.profs[skillLine]
+  for _, id in ipairs(old and old.recipes or {}) do learned[id] = true end
+  local recipes = {}
+  for id in pairs(learned) do recipes[#recipes + 1] = id end
+  local rank, max = old and old.rank, old and old.max
+  if not rank then rank, max = ReadSkillRank(skillLine) end
+  StoreOwn(skillLine, rank, max, recipes, true)
+end
+
+function TradeSkill.OnRecipeLearned(id)
+  local trade = rawget(_G, "C_TradeSkillUI")
+  local recipe = trade and ReadRecipe(trade, id)
+  if not recipe then return end
+  local skillLine = RecipeProfession(trade, id)
+  if not skillLine then return end
+  RememberIcon(id, recipe.icon)
+  AddOwnRecipes(skillLine, { [id] = true })
+end
+
+local lastRecipePoll
+local function ScanKnownRecipes(present)
+  local trade = rawget(_G, "C_TradeSkillUI")
+  if not trade or not trade.GetProfessionSpells or not trade.GetProfessionInfoByRecipeID then return end
+  local now = GetTime()
+  if lastRecipePoll and now - lastRecipePoll < 5 then return end
+  lastRecipePoll = now
+  for skillLine in pairs(present) do
+    if not P.CLASS_SKILLS[skillLine] then
+      local spells = ns.Try(trade.GetProfessionSpells, skillLine, skillLine)
+      local learned = {}
+      if not ns.IsSecret(spells) and type(spells) == "table" then
+        for _, id in ipairs(spells) do
+          local recipe = ReadRecipe(trade, id, true)
+          if recipe and RecipeProfession(trade, id) == skillLine then
+            learned[id] = true
+            RememberIcon(id, recipe.icon)
+          end
+        end
+      end
+      AddOwnRecipes(skillLine, learned)
+    end
+  end
+end
+
+-- Skill levels of all professions of the current character. Professions it no longer has
 -- are removed, but only when the client really handed out the skill list (it can be empty right after login).
 local function ScanOwnSkills()
   local getProfessions, getInfo = rawget(_G, "GetProfessions"), rawget(_G, "GetProfessionInfo")
-  local present, seen, complete = {}, false, true
-  ScanClassSkills(present)
+  local present, ranks, seen, complete = {}, {}, false, true
+  ScanDirectSkills(present, ranks)
   if getProfessions and getInfo then
     for _, index in pairs({ ns.Try(getProfessions) }) do
       if not ns.IsSecret(index) and type(index) == "number" then
@@ -418,7 +482,7 @@ local function ScanOwnSkills()
           if skillLine then
             seen = true
             present[skillLine] = ProfessionSpells(spellOffset, numSpells) or true
-            StoreOwn(skillLine, rank, max, nil)
+            if not ranks[skillLine] then StoreOwn(skillLine, rank, max) end
           end
         end
       else
@@ -430,6 +494,7 @@ local function ScanOwnSkills()
     if not scanTarget then
       if complete then PruneOwn(present) end
       NoteOwnSpecs(present)
+      ScanKnownRecipes(present)
     end
     return
   end
@@ -444,14 +509,17 @@ local function ScanOwnSkills()
       local skillLine = SkillByName(name)
       if skillLine then
         present[skillLine] = true
-        StoreOwn(skillLine, rank, max, nil)
+        if not ranks[skillLine] then StoreOwn(skillLine, rank, max) end
       end
     end
   end
   -- the skill list always has headers and languages: with no lines it isn't loaded yet; a collapsed
   -- header (the player folded it in the skill window) hides its professions
   if lines > 0 and not collapsed and not scanTarget then PruneOwn(present) end
-  if not scanTarget then NoteOwnSpecs(present) end
+  if not scanTarget then
+    NoteOwnSpecs(present)
+    ScanKnownRecipes(present)
+  end
 end
 
 -- The skill list is always the own character's. The member whose linked book was read last stays
@@ -579,9 +647,6 @@ function TradeSkill.ScanOpen()
   TradeSkill.lastScan.target = scanTarget and scanTarget.name or "own"
   TradeSkill.lastScan.stale = rejected or nil -- (not the target's book: no answer to whoever asked)
   TradeSkill.lastScan.at = GetTime()
-  if ns.Harvest then
-    if scanTarget then ns.Harvest.OnScanned(TradeSkill.lastScan) else ns.Harvest.OnOwnWindow() end
-  end
 end
 
 -- Profession links in chat: "I can do this" for the linking member (or the guid in the link)
@@ -746,25 +811,4 @@ function TradeSkill.Debug()
   end
   print(("  trade skill events seen: %d, linked check function: %s"):format(TradeSkill.events or 0,
     tostring((C_TradeSkillUI and rawget(C_TradeSkillUI, "IsTradeSkillLinked")) ~= nil or rawget(_G, "IsTradeSkillLinked") ~= nil)))
-  if ns.Harvest then
-    if ns.Harvest.IsRunning() then
-      local done, total, found, look, looks = ns.Harvest.Progress()
-      local name, skill = ns.Harvest.Current()
-      local wait, slowed = ns.Harvest.Waiting()
-      print(("  reading members: running, %d/%d members, %d found, look %d/%d, now %s %s"):format(done, total, found,
-        look, looks, tostring(name), tostring(skill)))
-      print(("  waiting: %s s%s, combat pause %s, InCombatLockdown %s"):format(
-        wait and string.format("%.1f", wait) or "-", slowed and " (slowed)" or "",
-        tostring(ns.Harvest.InCombatPause()), tostring(InCombatLockdown())))
-    else
-      print("  reading members: not running")
-    end
-  end
-  local log = ns.Harvest and ns.Harvest.log or {}
-  if #log > 0 then print("  last looks while reading members (newest first):") end
-  for i = 1, math.min(#log, 12) do
-    local e = log[i]
-    print(("    %s %s: %s (%s, rank %s, recipes %s, %ss)"):format(e.member, e.skill, e.result, tostring(e.path),
-      tostring(e.rank), tostring(e.recipes), tostring(e.seconds)))
-  end
 end

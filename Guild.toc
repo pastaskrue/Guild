@@ -48,7 +48,6 @@ Game\Chat.lua
 Game\Communities.lua
 Game\TradeSkill.lua
 Game\Cooldowns.lua
-Game\Harvest.lua
 Game\Sync.lua
 Game\Bank.lua
 Game\Prices.lua
@@ -86,6 +85,5 @@ UI\TabEvents.lua
 UI\BankWidgets.lua
 UI\BankContents.lua
 UI\TabCommunities.lua
-UI\Options.lua
 UI\Shots.lua
 Core\Init.lua

@@ -144,10 +144,6 @@ function UI.MemberMenu(m, anchor)
     { text = L.GROUP_INVITE, onClick = function() R.GroupInvite(m) end, disabled = not m.online },
     { text = L.COPY_NAME, onClick = function() UI.CopyText(m.name) end },
   }
-  -- professions that are wrong: thrown away, the next reading starts from nothing
-  items[#items + 1] = { text = L.MEMBER_FORGET_PROFS, onClick = function()
-    if ns.TradeSkill.Forget(m) then ns.Print(L.MEMBER_FORGOT_PROFS:format(m.name)) end
-  end }
   local rights = R.Rights(m)
   -- rank and notes: Blizzard's own member panel beside the character page (UI/Notes.lua)
   if can.editPublic or can.editOfficer then
@@ -173,14 +169,10 @@ function UI.HookMemberMenu()
     if ns.GamepadUI() or not root or type(context) ~= "table" or ns.AnySecret(context.guid, context.name) then return end
     local m = ns.Roster.FindByGuid(context.guid) or ns.Roster.Find(context.name)
     if not m then return end
-    root:CreateDivider()
-    -- professions that are wrong: thrown away, the next reading starts from nothing
-    root:CreateButton(ns.L.MEMBER_FORGET_PROFS, function()
-      if ns.TradeSkill.Forget(m) then ns.Print(ns.L.MEMBER_FORGOT_PROFS:format(m.name)) end
-    end)
     -- Blizzard's menu has no removal: the entry opens Guild's confirmation, whose button runs
     -- Blizzard's secure /gremove (UI/Commands.lua), so no member page has to be opened for it
     if ns.Roster.Can().remove and ns.Roster.Rights(m).remove then
+      root:CreateDivider()
       root:CreateButton("|cffff4033" .. ns.L.REMOVE .. "|r", function() UI.ConfirmRemove(m) end)
     end
   end)
@@ -442,7 +434,7 @@ local function Place(frame, owner)
   local scale = target.GetEffectiveScale and UIParent.GetEffectiveScale and target:GetEffectiveScale()
   local base = scale and UIParent:GetEffectiveScale()
   local factor = (type(scale) == "number" and type(base) == "number" and base > 0) and scale / base or 1
-  y = y * factor -- the tooltip's units, not the window's (UI.SetScale)
+  y = y * factor -- convert to the tooltip's units
   local gap = mode == "row" and 8 or 66
   if mode == "row" then
     -- a row at the window's right edge (the chat's online list): the tooltip on its left

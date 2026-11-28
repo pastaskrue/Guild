@@ -66,7 +66,7 @@ local function PlaceHost()
   if not (host and frame) or blizzardMode then return end
   local left, top = frame:GetLeft(), frame:GetTop()
   if not (left and top) then return end
-  -- Guild's corner is in its own units: with a size of its own (UI.SetScale) they differ from the host's
+  -- Convert Guild's corner into the host's coordinates if their scales differ.
   local scale = frame.GetScale and frame:GetScale()
   if type(scale) == "number" and scale > 0 then left, top = left * scale, top * scale end
   placingHost = true
@@ -84,40 +84,12 @@ local function SavePosition()
   settings.width, settings.height = frame:GetWidth(), frame:GetHeight()
 end
 
--- Size of the whole window, texts included ---------------------------------------------------------------
--- Guild's texts are the game's own small fonts in a layout made for them, so "larger text" is the
--- window as a whole made larger (settings.scale, nil: as the game draws it). Only sizes at which the
--- smallest window still fits the screen can be chosen (the slider in the options ends there).
-UI.SCALE_MIN, UI.SCALE_MAX, UI.SCALE_STEP = 0.8, 1.5, 0.02
-
-function UI.Scale()
-  local scale = ns.Settings().scale
-  if type(scale) ~= "number" or scale < 0.5 or scale > 2 then return 1 end
-  return scale
-end
-
--- Screen units (UIParent's) per unit of Guild's window at scale 1: its host may have a scale of its own
-local function HostScale()
-  local own = frame and frame.GetEffectiveScale and frame:GetEffectiveScale()
-  local set = frame and frame.GetScale and frame:GetScale()
-  local base = UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()
-  if type(own) ~= "number" or type(set) ~= "number" or type(base) ~= "number" or set <= 0 or base <= 0 then return 1 end
-  return own / set / base
-end
-
--- The largest scale at which the window at its smallest size still fits the screen (at least 1)
-function UI.MaxScale()
-  local screenW, screenH = UIParent:GetWidth(), UIParent:GetHeight()
-  if type(screenW) ~= "number" or type(screenH) ~= "number" then return 1 end
-  local host = HostScale()
-  return math.max(1, math.min((screenW - 80) / (UI.MIN_W * host), (screenH - 20) / (UI.MIN_H * host)))
-end
-
--- The window no larger than the screen at the scale in force
+-- Keep saved window sizes within the screen, in the host's scale.
 local function FitScreen()
   local screenW, screenH = UIParent:GetWidth(), UIParent:GetHeight()
   if type(screenW) ~= "number" or type(screenH) ~= "number" then return end
-  local unit = HostScale() * UI.Scale()
+  local own, base = frame:GetEffectiveScale(), UIParent:GetEffectiveScale()
+  local unit = type(own) == "number" and own > 0 and type(base) == "number" and base > 0 and own / base or 1
   local maxW, maxH = math.max(UI.MIN_W, (screenW - 80) / unit), math.max(UI.MIN_H, (screenH - 20) / unit)
   local width, height = frame:GetWidth(), frame:GetHeight()
   if width > maxW or height > maxH then frame:SetSize(math.min(width, maxW), math.min(height, maxH)) end
@@ -298,14 +270,13 @@ local function Build()
   -- a saved size outside the bounds (older versions, a jumped resize) comes back inside them
   frame:SetSize(math.min(UI.MAX_W, math.max(UI.MIN_W, settings.width or 1000)),
     math.min(UI.MAX_H, math.max(UI.MIN_H, settings.height or 600)))
-  if frame.SetScale then frame:SetScale(math.min(UI.Scale(), UI.MaxScale())) end
   local p = settings.point
   if type(p) == "table" and p[1] then
     frame:SetPoint(p[1], UIParent, p[2] or p[1], p[3] or 0, p[4] or 0)
   else
     frame:SetPoint("CENTER", 0, 40)
   end
-  if UI.Scale() ~= 1 then FitScreen() end -- at the game's own size the window is as it always was
+  FitScreen()
   -- strata and frame level come from Blizzard's window (UI.Embed); no SetToplevel: a click must never
   -- raise Guild above the Blizzard frames it lays over its own controls
   frame:SetClampedToScreen(true)
@@ -354,29 +325,15 @@ local function Build()
     frame.Close:SetScript("OnClick", function() UI.Hide() end)
   end
 
-  -- the gear left of the close button: Guild's options (UI/Options.lua)
-  -- a red panel button with a gold cog, like the close button beside it (the cog without a background
-  -- of its own where the client has one)
-  local cog = "Interface\\Scenarios\\ScenarioIcon-Interact"
-  if not W.TextureExists(cog) then cog = "Interface\\Buttons\\UI-OptionsButton" end
-  frame.OptionsButton = W.IconButton(frame, cog, 22, function() UI.ToggleOptions() end, ns.L.OPTIONS_TITLE)
-  frame.OptionsButton:SetSize(28, 22)
-  frame.OptionsButton.Icon:SetSize(15, 15)
-  frame.OptionsButton.Icon:SetTexCoord(0, 1, 0, 1)
-  if type(frame.Close) == "table" and frame.Close.GetObjectType then
-    frame.OptionsButton:SetPoint("RIGHT", frame.Close, "LEFT", -1, 0)
-    -- the template's border and title bar lie 500 levels above the frame, the close button above them;
-    -- two levels above the close button's, so the bar's art never covers the button's own
-    frame.OptionsButton:SetFrameLevel(frame.Close:GetFrameLevel() + 2)
-  else
-    frame.OptionsButton:SetPoint("TOPRIGHT", -30, -1)
-    frame.OptionsButton:SetFrameLevel(frame:GetFrameLevel() + 510)
-  end
-
   local status = ns.CreateFrame("Frame", nil, frame)
   status:SetSize(140, 18)
-  status:SetPoint("RIGHT", frame.OptionsButton, "LEFT", -8, 0)
-  status:SetFrameLevel(frame.OptionsButton:GetFrameLevel())
+  if type(frame.Close) == "table" and frame.Close.GetObjectType then
+    status:SetPoint("RIGHT", frame.Close, "LEFT", -8, 0)
+    status:SetFrameLevel(frame.Close:GetFrameLevel() + 2)
+  else
+    status:SetPoint("TOPRIGHT", -32, -2)
+    status:SetFrameLevel(frame:GetFrameLevel() + 510)
+  end
   status:EnableMouse(true)
   status.Label = status:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   status.Label:SetAllPoints()
@@ -461,7 +418,6 @@ local function Build()
       frame.SyncStatusTicker = nil
     end
     if UI.HideOverlay then UI.HideOverlay() end
-    if UI.HideOptions then UI.HideOptions() end -- the options are a window of their own (UI/Options.lua)
     if bankMode then -- the next opening with J comes back to where the window was before the banker
       bankMode = nil
       lastTab = tabBeforeBank
@@ -477,27 +433,6 @@ local function Build()
     if not page and current and current.view and current.view.OnShow then ns.SafeCall(current.view.OnShow, current.view) end
   end)
   UI.frame = frame
-end
-
--- Sets the size of the window (nil or 1: as the game draws it); its top left corner stays where it is
-function UI.SetScale(scale)
-  if type(scale) ~= "number" or scale == 1 then scale = nil end
-  if scale then scale = math.min(scale, UI.MaxScale()) end
-  ns.Settings().scale = scale
-  if frame and frame.SetScale then
-    local was = frame:GetEffectiveScale()
-    local left, top = frame:GetLeft(), frame:GetTop()
-    frame:SetScale(UI.Scale())
-    local now = frame:GetEffectiveScale()
-    if left and top and type(was) == "number" and type(now) == "number" and now > 0 then
-      frame:ClearAllPoints()
-      frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left * was / now, top * was / now)
-    end
-    FitScreen()
-    SavePosition()
-    PlaceHost()
-  end
-  if UI.OptionsScaleChanged then UI.OptionsScaleChanged() end
 end
 
 -- Controller: left and right go along a view's toolbar (W.Page), its controls as they stand from left to
@@ -736,9 +671,7 @@ local function RefreshGamepad()
 end
 UI.RefreshGamepad = RefreshGamepad
 
--- Where the cursor starts when the window opens: the tab of the view shown (the chat, as usually), not the
--- button the game found top left (the cog of the options, seen 2026-11-24). One frame later: the game sets
--- up the window for the controller after it was shown.
+-- Focus the active tab once the game has set up the window's controller navigation.
 local function FocusGamepad()
   if blizzardMode or not (frame and frame:IsShown()) then return end
   local tab = current
@@ -1006,7 +939,7 @@ function UI.FlushRefresh()
   syncTimer = nil
   if pending then Refresh(pending.event) end
 end
-for _, event in ipairs({ "ROSTER", "PROFS", "CHAT", "INFO", "HARVEST", "STATS", "USERS", "FAMILY", "GUILD", "COMMUNITY", "BANK", "BLACKLIST", "EVENTS", "NAMES" }) do
+for _, event in ipairs({ "ROSTER", "PROFS", "CHAT", "INFO", "STATS", "USERS", "FAMILY", "GUILD", "COMMUNITY", "BANK", "BLACKLIST", "EVENTS", "NAMES" }) do
   if SYNC_EVENTS[event] then
     ns.On(event, function(...)
       if ns.Sync and ns.Sync.receiving then RefreshLater(event) else Refresh(event, ...) end

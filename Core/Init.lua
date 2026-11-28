@@ -31,19 +31,24 @@ local HANDLERS = {
   end,
   TRADE_SKILL_CLOSE = function() ns.TradeSkill.OnClose() end,
   PLAYER_LOGIN = function()
+    ns.Sync.Register()
+    ns.Sync.Start()
+    ns.Roster.Request(true)
     if rawget(_G, "SetItemRef") then
       hooksecurefunc("SetItemRef", function(link) ns.SafeCall(ns.TradeSkill.OnLinkClicked, link) end)
     end
-    ns.Harvest.RestoreSound() -- a run cut off by /reload or a crash left the sound effects off
+    local db = ns.DB()
+    if db and db.harvestSfx then -- Restore sound if the old manual scan was interrupted.
+      local set = (C_CVar and C_CVar.SetCVar) or rawget(_G, "SetCVar")
+      if set then pcall(set, "Sound_EnableSFX", db.harvestSfx) end
+      db.harvestSfx = nil
+    end
     ns.GameBlacklist.HookTooltip()
     ns.GameBlacklist.HookMenu()
     ns.UI.HookMemberMenu()
-    ns.Sync.Register()
-    ns.Roster.Request(true)
     C_Timer.After(3, function() ns.SafeCall(ns.TradeSkill.ScanSkills) end)
     C_Timer.After(6, function() ns.SafeCall(ns.GameCooldowns.Read) end)
     C_Timer.After(8, function() ns.SafeCall(ns.TradeSkill.InferAll) end)
-    ns.Sync.Start()
     ns.GameStats.Start()
     ns.GameDing.Start()
     ns.GameEvents.Start()
@@ -165,6 +170,7 @@ local HANDLERS = {
   TRADE_SKILL_SHOW = ScheduleTradeScan,
   TRADE_SKILL_LIST_UPDATE = ScheduleTradeScan,
   TRADE_SKILL_DATA_SOURCE_CHANGED = ScheduleTradeScan,
+  NEW_RECIPE_LEARNED = function(id) ns.TradeSkill.OnRecipeLearned(id) end,
   CRAFT_SHOW = ScheduleTradeScan,
   CRAFT_UPDATE = ScheduleTradeScan,
   SKILL_LINES_CHANGED = function() C_Timer.After(1, function() ns.SafeCall(ns.TradeSkill.ScanSkills) end) end,
@@ -302,8 +308,6 @@ SlashCmdList.GUILDPANEL = function(msg)
     ns.GameGear.Show(raw:sub(9))
   elseif msg:match("^statshow") then
     ns.GameStats.Show(raw:sub(10))
-  elseif msg == "scanreset" then
-    ns.Harvest.ResetMarks()
   elseif msg == "statreset" then
     ns.GameStats.ResetWaits()
   elseif msg == "bank reset" then
@@ -357,9 +361,6 @@ SlashCmdList.GUILDPANEL = function(msg)
     ns.TradeSkill.ProfDump()
   elseif msg == "debug" then
     ns.TradeSkill.Debug()
-  elseif msg == "sync" then
-    ns.Sync.SendSummary()
-    ns.Print(ns.L.SYNC_SENT)
   else
     ns.UI.Toggle()
   end

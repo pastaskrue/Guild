@@ -41,6 +41,10 @@ function Store.Init(db)
   for key, value in pairs(Store.DEFAULTS) do
     if db.settings[key] == nil then db.settings[key] = value end
   end
+  local settings = db.settings
+  settings.share = true
+  settings.scale, settings.tooltipAnchor, settings.chatProfs, settings.memberStyle, settings.memberTwinks = nil, nil, nil, nil, nil
+  settings.hiddenCooldowns = nil
   -- 1.0.1: mouseover reading became the default. Saves from before carry the old default (off), so it
   -- is switched on once; whoever switches it off afterwards keeps it off.
   if not db.settings.mouseoverDefaultOn then
