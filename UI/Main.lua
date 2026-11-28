@@ -45,7 +45,7 @@ function UI.RequestRefresh()
   end)
 end
 
-for _, name in ipairs({ "RosterChanged", "DataChanged", "ProfessionsChanged", "GuildInfoChanged" }) do
+for _, name in ipairs({ "RosterChanged", "DataChanged", "ProfessionsChanged", "GuildInfoChanged", "RanksChanged" }) do
   ns.On(name, UI.RequestRefresh)
 end
 

@@ -29,7 +29,8 @@ read_globals = {
   "GetCategoryNumAchievements", "GetClassInfo", "GetGuildEventInfo", "GetGuildInfo", "GetGuildRosterInfo",
   "GetGuildRosterLastOnline", "GetNormalizedRealmName", "GetNumClasses", "GetNumGuildEvents", "GetNumGuildMembers",
   "GetPlayerLink", "GetProfessionInfo", "GetProfessions", "GetPVPLifetimeStats", "GetServerTime",
-  "GetStatistic", "GetStatisticsCategoryList", "GetTime", "InCombatLockdown", "IsInGuild",
+  "GetStatistic", "GetStatisticsCategoryList", "GetTime", "GuildControlGetNumRanks", "GuildControlGetRankName",
+  "GuildControlSaveRank", "GuildControlSetRank", "GuildControlSetRankFlag", "InCombatLockdown", "IsGuildLeader", "IsInGuild",
   "PanelTemplates_SetNumTabs", "PanelTemplates_SetTab", "PanelTemplates_TabResize", "PlaySound", "QueryGuildEventLog",
   "SetItemRef", "SetLargeGuildTabardTextures", "StaticPopup_Show", "UnitClass", "UnitGUID", "UnitName",
 
