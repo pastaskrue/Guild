@@ -135,8 +135,8 @@ local function memberColumns()
       key = "name",
       title = "Member",
       render = function(cell, row)
-        local dot = UI.ColorText("●", row.online and UI.GREEN or UI.GRAY)
-        cell.text:SetText(("%s %s"):format(dot, row.name))
+        UI.SetSquare(cell:Icon(), row.online and UI.GREEN or UI.GRAY)
+        cell.text:SetText(row.name)
         cell.text:SetTextColor((row.online and UI.ClassColor(row.class) or UI.GRAY):GetRGB())
       end,
     },

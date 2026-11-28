@@ -196,9 +196,11 @@ local function createColumns(showOfficerNotes)
       title = "Group",
       width = 130,
       render = function(cell, row)
-        local color = row.groupColor
-        cell.text:SetText(color and ("%s %s"):format(UI.ColorText("●", color), row.group) or UI.ColorText("–", UI.GRAY))
-        cell.text:SetTextColor(UI.WHITE:GetRGB())
+        if row.groupColor then
+          UI.SetSquare(cell:Icon(), row.groupColor)
+        end
+        cell.text:SetText(row.group or "–")
+        cell.text:SetTextColor((row.groupColor and UI.WHITE or UI.GRAY):GetRGB())
       end,
     },
     { key = "itemLevel", title = "iLvl", width = 56, text = function(row)
