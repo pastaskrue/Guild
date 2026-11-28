@@ -95,13 +95,14 @@ local function readMember(index, realm, now)
   }
 end
 
--- The roster API leaves out professions; the club API has every member's two main ones as
--- member.professions = { [skillLineID] = rank }.
-local function readProfessions(guild, members)
+-- The roster API leaves out race and professions; the club API has the race ID as member.race and
+-- the two main professions as member.professions = { [skillLineID] = rank }.
+local function readClubInfo(guild, members)
   for _, memberID in ipairs(C_Club.GetClubMembers(guild.id) or {}) do
     local info = C_Club.GetMemberInfo(guild.id, memberID)
     local member = info and ns.IsReadable(info.guid) and members[info.guid]
     if member then
+      member.race = ns.IsInteger(info.race, 1, 1000) and info.race or nil
       member.professions = {}
       for slot = 1, 2 do
         local id, rank = info["profession" .. slot .. "ID"], info["profession" .. slot .. "Rank"]
@@ -142,7 +143,7 @@ local function readRoster(guild)
 
   -- A roster we're not in yet is incomplete; keep the previous one.
   if members[guild.player] then
-    readProfessions(guild, members)
+    readClubInfo(guild, members)
     guild.members, guild.names, guild.size, guild.online = members, names, total, online
     guild.name = readable(GetGuildInfo("player"))
     ns.Fire("RosterChanged")
