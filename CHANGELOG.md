@@ -1,0 +1,40 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## Unreleased
+
+### Added
+
+- Guild and officer chat history, a searchable roster, and a Communities tab.
+- Overview pages for General, Economy, Dungeons, and Raids, with an All statistics browser.
+- Character pages with gear, talents, professions, shared alt links, and craftable upgrades.
+- Guild calendar events with role-grouped signups, local times, and reminders.
+- Shared bank snapshots with gold and item movements, searchable contents, and member contributions.
+- A shared blacklist with reasons and categories, plus a picker for players seen or marked in Spy Forever.
+
+### Changed
+
+- Open the guild window with J or `/guildpanel`. The title shows the current guild name.
+- The Leaderboard focuses on PvP rankings. Professions show recipes, specialists, and tracked cooldowns.
+- The archive uses the `Guild/` addon folder and the WoW Forever release suffix.
+
+### Removed
+
+- The standalone crafting requests module from the earlier implementation.
+- The layout editor, Reputation page, and in-window version badge.
+
+## [1.0.0] - 2026-11-21
+
+### Added
+
+- Lifetime guild leaderboard with automatic score sync and player-only death totals.
+- Recipe search with Online and All filters, a Hide my character option, and visible crafter status.
+- Crafting requests that sync across guildmates, show who can help, and post linked announcements in the Requests channel. Requesters can re-announce a saved request.
+- Recipe details and request hover cards show reagent counts and optional Auctionator crafting costs. Recipe details also show estimated profit.
+
+### Fixed
+
+- Crafting whispers preserve full character names and valid realm suffixes.
