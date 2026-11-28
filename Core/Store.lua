@@ -69,6 +69,9 @@ function Store.MergeGuild(db, fromKey, toKey)
   db.guilds[fromKey] = nil
   if type(from) ~= "table" or type(from.members) ~= "table" then return end
   local to = Store.Guild(db, toKey)
+  if type(from.lastSyncAt) == "number" and from.lastSyncAt > (tonumber(to.lastSyncAt) or 0) then
+    to.lastSyncAt = from.lastSyncAt
+  end
   for key, member in pairs(from.members) do
     local target = to.members[key]
     if type(target) ~= "table" then

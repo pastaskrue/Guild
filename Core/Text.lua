@@ -619,6 +619,13 @@ ns.L = setmetatable({
 
   SYNC_NEWER = "Some shared guild data requires a newer version of the addon.",
   SYNC_SENT = "Profession summary sent to the guild.",
+  SYNC_LAST_NONE = "No sync yet",
+  SYNC_LAST_NOW = "Last sync just now",
+  SYNC_LAST_SECONDS = "Last sync %ds ago",
+  SYNC_LAST_MINUTES = "Last sync %dm ago",
+  SYNC_LAST_HOURS = "Last sync %dh ago",
+  SYNC_LAST_DAYS = "Last sync %dd ago",
+  SYNC_LAST_TIP = "Time since the last guild data or sync summary received from a guildmate.",
 
   PROF_ALCHEMY = "Alchemy",
   PROF_BLACKSMITHING = "Blacksmithing",

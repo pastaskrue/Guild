@@ -844,12 +844,19 @@ end
 local HANDLERS = { SUM = OnSummary, PROF = OnProfessions, STAT = OnStats, FAM = OnFamily, BANK = OnBank, JOIN = OnJoined, CD = OnCooldowns,
   GEAR = OnGear, HI = OnHello, BL = OnBlacklist, EVR = OnClaim }
 
+function Sync.LastSyncAt()
+  local guild = ns.GuildData()
+  local at = guild and guild.lastSyncAt
+  return type(at) == "number" and at or nil
+end
+
 -- CHAT_MSG_ADDON: prefix, text, channel, sender
 function Sync.OnAddonMessage(prefix, text, channel, sender)
   if ns.AnySecret(prefix, text, channel, sender) then return end
   if prefix ~= Proto.PREFIX or channel ~= "GUILD" or not Proto.IsPart(text) then return end
   if ns.Names.Same(sender, ns.PlayerName()) then return end
-  local payload = Proto.AddPart(assembler, sender, text, ns.Now())
+  local now = ns.Now()
+  local payload = Proto.AddPart(assembler, sender, text, now)
   if not payload then return end
   local envelope, err = Proto.Decode(payload)
   if not envelope then
@@ -859,14 +866,17 @@ function Sync.OnAddonMessage(prefix, text, channel, sender)
     end
     return
   end
-  if not Proto.Allow(limiter, sender, ns.Now()) then return end
+  if not Proto.Allow(limiter, sender, now) then return end
   local name = ns.Names.Normalize(sender)
   -- what the handlers fire while this is set redraws the open tab once a second, not per message (UI/Main.lua)
   Sync.receiving = true
   ns.SafeCall(MarkUser, name, envelope.v)
   local handler = HANDLERS[envelope.t]
   if envelope.t ~= "SUM" and envelope.t ~= "BANK" then Debug("received %s from %s", tostring(envelope.t), name) end
-  if handler then ns.SafeCall(handler, envelope.d, name) end
+  if handler and ns.SafeCall(handler, envelope.d, name) and envelope.t ~= "HI" and envelope.t ~= "EVR" then
+    local guild = ns.GuildData()
+    if guild then guild.lastSyncAt = now end
+  end
   Sync.receiving = false
 end
 

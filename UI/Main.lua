@@ -11,7 +11,7 @@
 -- over a separate Guild window (found in game 2026-11-09). Blizzard's window is only ever opened and
 -- closed by Blizzard's own code (key binding, micro button, its close button), so it stays untainted.
 local _, ns = ...
-local W = ns.Widgets
+local W, L = ns.Widgets, ns.L
 
 local UI = {}
 ns.UI = UI
@@ -259,6 +259,30 @@ local function UpdateTitle()
   if frame.GuildTab and frame.GuildTab.Emblem then frame.GuildTab.Emblem:Update() end
 end
 
+local function UpdateSyncStatus()
+  local status = frame.SyncStatus
+  local inGuild = IsInGuild()
+  status:SetShown(inGuild)
+  if not inGuild then return end
+  local at = ns.Sync.LastSyncAt()
+  local text = L.SYNC_LAST_NONE
+  if at then
+    local age = math.max(0, ns.Now() - at)
+    if age < 5 then
+      text = L.SYNC_LAST_NOW
+    elseif age < 60 then
+      text = L.SYNC_LAST_SECONDS:format(age)
+    elseif age < 3600 then
+      text = L.SYNC_LAST_MINUTES:format(math.floor(age / 60))
+    elseif age < 86400 then
+      text = L.SYNC_LAST_HOURS:format(math.floor(age / 3600))
+    else
+      text = L.SYNC_LAST_DAYS:format(math.floor(age / 86400))
+    end
+  end
+  if text ~= status.Label:GetText() then status.Label:SetText(text) end
+end
+
 -- The shown tab is hidden: it lets go of what it watched (club streams)
 local function TellHidden()
   -- with a page open the tab was already told it is hidden
@@ -349,6 +373,18 @@ local function Build()
     frame.OptionsButton:SetFrameLevel(frame:GetFrameLevel() + 510)
   end
 
+  local status = ns.CreateFrame("Frame", nil, frame)
+  status:SetSize(140, 18)
+  status:SetPoint("RIGHT", frame.OptionsButton, "LEFT", -8, 0)
+  status:SetFrameLevel(frame.OptionsButton:GetFrameLevel())
+  status:EnableMouse(true)
+  status.Label = status:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  status.Label:SetAllPoints()
+  status.Label:SetJustifyH("RIGHT")
+  status.Label:SetTextColor(unpack(W.PARCHMENT))
+  W.Tooltip(status, function() return status.Label:GetText() end, L.SYNC_LAST_TIP)
+  frame.SyncStatus = status
+
   -- guild emblem in the portrait (Blizzard's own drawing; the grey helmet when the guild has none)
   frame.Emblem = UI.GuildEmblem(frame, 60)
   frame.Emblem:SetPoint("TOPLEFT", -5, 8)
@@ -420,6 +456,10 @@ local function Build()
   end)
   -- (no sounds of its own: Blizzard's window plays its open and close sounds)
   frame:SetScript("OnHide", function()
+    if frame.SyncStatusTicker then
+      frame.SyncStatusTicker:Cancel()
+      frame.SyncStatusTicker = nil
+    end
     if UI.HideOverlay then UI.HideOverlay() end
     if UI.HideOptions then UI.HideOptions() end -- the options are a window of their own (UI/Options.lua)
     if bankMode then -- the next opening with J comes back to where the window was before the banker
@@ -432,6 +472,8 @@ local function Build()
     TellHidden()
   end)
   frame:SetScript("OnShow", function()
+    UpdateSyncStatus()
+    frame.SyncStatusTicker = C_Timer.NewTicker(1, UpdateSyncStatus)
     if not page and current and current.view and current.view.OnShow then ns.SafeCall(current.view.OnShow, current.view) end
   end)
   UI.frame = frame
@@ -985,6 +1027,7 @@ ns.On("ROSTER", function() if frame then UpdateTitle() end end)
 ns.On("GUILD", function()
   if not frame then return end
   UpdateTitle()
+  if UI.IsShown() then UpdateSyncStatus() end
   UpdateGuildState()
 end)
 
