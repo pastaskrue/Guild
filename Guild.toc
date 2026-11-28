@@ -17,6 +17,7 @@ Game\Roster.lua
 Game\Comm.lua
 Game\Sync.lua
 Game\Stats.lua
+Game\Gear.lua
 Game\Skills.lua
 Game\Professions.lua
 Game\Reagents.lua

@@ -13,6 +13,7 @@ local function update(refreshRoster)
     return
   end
   ns.Stats.Update()
+  ns.Gear.Update()
   ns.Skills.Update()
   ns.Professions.Update()
   ns.Sync.Update()
