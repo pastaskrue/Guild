@@ -16,4 +16,4 @@ More information to come.
 
 Guild is based on [Guildy](https://github.com/svengabr/Guildy) by Conoar. This fork includes modifications as of November 28, 2026.
 
-The current addon is licensed under [GPL-3.0-or-later](LICENSE.GPL-3.0). The original [MIT license](LICENSE) applies to the earlier implementation in this repository’s history. Bundled libraries include their own license notices.
+Guild is licensed under [GPL-3.0-or-later](LICENSE). Bundled libraries include their own license notices.
