@@ -31,10 +31,10 @@ UI\SimpleList.lua
 UI\Main.lua
 UI\Chat.lua
 UI\Members.lua
+UI\HallOfFame.lua
 UI\Professions.lua
 UI\Requests.lua
 UI\RequestsMenu.lua
-UI\Leaderboard.lua
 UI\Info.lua
 UI\Ranks.lua
 
