@@ -14,10 +14,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Professions tab: every profession and secondary skill, plus the rogue's Lockpicking and Poisons, with how many guildmates have it and who is online. Pick one to see its members by skill, and a member to see their recipes. Under Lockpicking, a click whispers a rogue to open your lockbox.
 - Poison recipes are shared like profession recipes.
 - Skill levels are shared between guildmates with the addon; for everyone else the guild roster shows their two main professions.
+- Hall of Fame tab with guild totals, record holders and a member table, for all time or this month:
+  - General: kills, quests, deaths, flight paths, mounts and more, plus everyone's gear with average item level and quality.
+  - Economy: gold earned and spent.
+  - Dungeons: every dungeon and raid final boss as a grid per member.
+  - Reputation: factions by standing.
+  - PvP: honorable kills, duels with win rate, battlegrounds and the honorable kill / death ratio.
+  - "All statistics" lists every statistic with its record holder.
+- Numbers and gear of guildmates without the addon are read when you target them.
+- Info & Log tab: message of the day and guild information (editable with the right permission), the guild's preferred language and location, and the guild log.
+- Ranks tab: every rank with its members and permissions. The guild master can switch permissions on and off.
+- Bank tab: the guild bank as last read at a banker by anyone with the addon. It shows the balance with deposits, withdrawals, repairs and items, gold over time with the biggest movements, the bank tabs, your remaining withdrawals and the ledger.
+- Character page for every member: model or class emblem, notes and actions, their place in the guild, gear by slot with missing enchantments, family, professions and a button to their talents.
+- `/gw stats` lists every statistic of the game client with its ID.
 
 ### Changed
 
-- The leaderboard and the Requests page now live in the new window.
+- The leaderboard becomes the Hall of Fame's PvP page; the Requests page lives in the new window.
 - One sync for all shared data. Guildmates who were offline catch up on recipes, requests, skills and scores of members who are offline now. Saved scores, recipe lists and craft requests carry over.
 - The addon now uses the usual folder layout: `Guild.toc` at the top with `Core/`, `Game/`, `UI/` and `Textures/` folders.
 - Pushes and pull requests run luacheck and unit tests; a release is only published when they pass, with this version's changelog section as its notes.
