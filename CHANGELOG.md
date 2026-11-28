@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## Unreleased
 
+## [2.0.1] - 2026-11-28
+
+### Added
+
+- Show time since the last guild sync beside the options button.
+
 ### Fixed
 
 - Start guild sync as soon as the roster is ready and retry missing data. Players who join after a guildmate has already shared data can now receive that data automatically.
