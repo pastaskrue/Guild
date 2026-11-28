@@ -33,18 +33,18 @@ read_globals = {
   "GetNumGuildBankTransactions", "GetNumGuildEvents", "GetNumGuildMembers",
   "GetPlayerLink", "GetProfessionInfo", "GetProfessions", "GetPVPLifetimeStats", "GetServerTime",
   "GetStatistic", "GetStatisticsCategoryList", "GetTime", "GuildControlGetNumRanks", "GuildControlGetRankName",
-  "GuildControlSaveRank", "GuildControlSetRank", "GuildControlSetRankFlag", "InCombatLockdown", "IsGuildLeader", "IsInGuild", "NotifyInspect",
+  "GuildControlSaveRank", "GuildControlSetRank", "GuildControlSetRankFlag", "InCombatLockdown", "IsGuildLeader", "IsInGuild", "IsInRaid", "NotifyInspect",
   "PanelTemplates_SetNumTabs", "PanelTemplates_SetTab", "PanelTemplates_TabResize", "PlaySound", "QueryGuildBankLog", "QueryGuildBankTab", "QueryGuildEventLog",
-  "SetAchievementComparisonUnit", "SetItemRef", "SetLargeGuildTabardTextures", "StaticPopup_Show", "UnitClass", "UnitGUID", "UnitName",
+  "SetAchievementComparisonUnit", "SetItemRef", "SetLargeGuildTabardTextures", "StaticPopup_Show", "UnitClass", "UnitGUID", "UnitIsUnit", "UnitIsVisible", "UnitName",
 
   -- Frames, mixins and utilities
   "ChatFontNormal", "ChatFrameUtil", "GameFontDisableSmall", "GameFontHighlight", "GameFontHighlightSmall",
-  "GameFontNormalSmall", "GameTooltip", "InspectFrame", "Item", "MenuUtil", "ScrollBoxConstants", "ScrollUtil",
+  "GameFontNormalSmall", "GameTooltip", "InspectFrame", "Item", "MenuUtil", "PlayerSpellsUtil", "ScrollBoxConstants", "ScrollUtil",
   "UIErrorsFrame", "UIParent", "UISpecialFrames",
 
   -- Constants and strings
   "ACCEPT", "CANCEL", "CLASS_ICON_TCOORDS", "ChatTypeInfo", "DISABLED_FONT_COLOR", "ERR_GUILD_PERMISSIONS",
-  "HIGHLIGHT_FONT_COLOR", "MAX_GUILDBANK_TABS", "NO", "NORMAL_FONT_COLOR", "RAID_CLASS_COLORS", "SOUNDKIT", "YES",
+  "HIGHLIGHT_FONT_COLOR", "LOCALIZED_CLASS_NAMES_MALE", "MAX_GUILDBANK_TABS", "NO", "NORMAL_FONT_COLOR", "RAID_CLASS_COLORS", "SOUNDKIT", "YES",
 }
 
 -- The tests run outside the game with a few stand-ins for its API.
