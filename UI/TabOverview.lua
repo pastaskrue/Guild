@@ -558,7 +558,7 @@ local function Build(panel, leaderboard)
   if leaderboard then
     -- PvP, a leaderboard: the place by honorable kills, the kills with a bar in the class color, world
     -- honorable kills, deaths by other players and honorable kills per such death (the columns of the Guild
-    -- addon's leaderboard), duels won : lost as a green and red bar (its length the member's duels), win
+    -- addon's leaderboard), duel win rate as a fixed-width green and red bar, win
     -- rate, battlegrounds, honorable kills this month
     local DASH = "|cff9a8f78–|r"
     local WORLD_KILLS, DEATHS_BY_PLAYERS = 381, 1501
@@ -595,16 +595,18 @@ local function Build(panel, leaderboard)
       killBar:SetShown(kills > 0) -- no sliver for nothing
       local duels = won + lost
       row.Cols.duels:SetText(duels > 0 and (won .. " : " .. lost) or DASH)
-      local length = math.max(10, (box.width.duelBar or 100) - 12) * duels / math.max(1, box.maxDuels or 1)
+      local length = math.max(10, (box.width.duelBar or 100) - 12)
+      local rate = duels > 0 and won / duels or 0
       local winBar = row.Cols.duelBar
-      -- a member without a win keeps an invisible pixel, so the red part still starts at the column
-      winBar:SetWidth(won > 0 and math.max(1, length * won / duels) or 1)
-      if won > 0 then winBar:SetColorTexture(0.25, 0.75, 0.25, 0.9) else winBar:SetColorTexture(0, 0, 0, 0) end
-      winBar:SetShown(duels > 0)
+      winBar:SetWidth(won > 0 and length * rate or 1)
+      winBar:SetColorTexture(0.25, 0.75, 0.25, 0.9)
+      winBar:SetShown(won > 0)
       winBar.Rest:SetColorTexture(0.72, 0.25, 0.18, 0.9)
-      winBar.Rest:SetWidth(math.max(1, length * lost / math.max(1, duels)))
+      winBar.Rest:ClearAllPoints()
+      winBar.Rest:SetPoint("LEFT", winBar, won > 0 and "RIGHT" or "LEFT", 0, 0)
+      winBar.Rest:SetWidth(lost > 0 and length * (1 - rate) or 1)
       winBar.Rest:SetShown(lost > 0)
-      row.Cols.rate:SetText(duels > 0 and (math.floor(won * 100 / duels + 0.5) .. " %") or DASH)
+      row.Cols.rate:SetText(duels > 0 and (math.floor(rate * 100 + 0.5) .. " %") or DASH)
       local world, deaths = Get(WORLD_KILLS), Get(DEATHS_BY_PLAYERS)
       row.Cols.world:SetText(world > 0 and Format(WORLD_KILLS, world) or DASH)
       row.Cols.deaths:SetText(deaths > 0 and Format(DEATHS_BY_PLAYERS, deaths) or DASH)
@@ -1008,14 +1010,14 @@ local function Build(panel, leaderboard)
 
   -- members with a PvP value in the period, by honorable kills, then duels
   function view:RefreshPvp(entries)
-    local rows, maxKills, maxDuels = {}, 1, 1
+    local rows, maxKills = {}, 1
     for _, entry in ipairs(entries) do
       local function Get(id) return S.Value(entry.rec, id, self.period, ns.Now(), ns.GameStats.Date) or 0 end
       local kills, duels, bgs = Get(588), Get(319) + Get(320), Get(839)
       -- a rank counts too: it is a state, the same in every period; so does dying to other players
       if kills > 0 or duels > 0 or bgs > 0 or Get(1501) > 0 or (S.PvpRank(entry.rec.v) or 0) > 0 then
         rows[#rows + 1] = { entry = entry, kills = kills, duels = duels }
-        maxKills, maxDuels = math.max(maxKills, kills), math.max(maxDuels, duels)
+        maxKills = math.max(maxKills, kills)
       end
     end
     table.sort(rows, function(a, b)
@@ -1028,7 +1030,7 @@ local function Build(panel, leaderboard)
       items[i] = row.entry
       places[row.entry.key] = i
     end
-    self.Pvp.maxKills, self.Pvp.maxDuels, self.Pvp.places = maxKills, maxDuels, places
+    self.Pvp.maxKills, self.Pvp.places = maxKills, places
     self.Pvp.Hint:SetText(L.FAME_GEAR_HINT:format(#items, #ns.Roster.Members()))
     self.Pvp.List:SetItems(items)
     self.Pvp.Empty:SetShown(#items == 0)
