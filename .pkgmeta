@@ -1,11 +1,7 @@
 package-as: Guild
-wowi-archive-previous: no
-
-move-folders:
-  Guild/src: Guild
 
 ignore:
-
-manual-changelog:
-  filename: CHANGELOG.md
-  markup-type: markdown
+  - .luacheckrc
+  - .github
+  - .gitattributes
+  - .gitignore

@@ -1,23 +1,21 @@
-name: Package and release
+name: Release
 
 on:
   push:
     tags:
-      - '**'
-
-permissions:
-  contents: write
+      - "**"
 
 jobs:
   release:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Package and publish Guild
-        uses: BigWigsMods/packager@v2.7.0
+      # The packager reads the tags and history for the version and the file name.
+      - uses: actions/checkout@v7
         with:
-          args: '-n "{project-version}"'
+          fetch-depth: 0
+      - name: Package and publish
+        uses: BigWigsMods/packager@v2.7.0
         env:
           GH_API_TOKEN: ${{ secrets.GITHUB_TOKEN }}
