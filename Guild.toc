@@ -21,6 +21,7 @@ Game\Skills.lua
 Game\Professions.lua
 Game\Reagents.lua
 Game\CraftRequests.lua
+Game\GuildInfo.lua
 
 UI\Widgets.lua
 UI\Table.lua
@@ -32,5 +33,6 @@ UI\Professions.lua
 UI\Requests.lua
 UI\RequestsMenu.lua
 UI\Leaderboard.lua
+UI\Info.lua
 
 Core\Init.lua

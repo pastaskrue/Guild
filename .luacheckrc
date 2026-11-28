@@ -20,17 +20,17 @@ read_globals = {
   "date", "issecretvalue", "wipe",
 
   -- API namespaces and enums
-  "C_AddOns", "C_ChatInfo", "C_Club", "C_CreatureInfo", "C_CurrencyInfo", "C_GuildInfo", "C_Item",
+  "C_AccountServices", "C_AddOns", "C_ChatInfo", "C_Club", "C_CreatureInfo", "C_CurrencyInfo", "C_GuildInfo", "C_Item",
   "C_PartyInfo", "C_SkillInfo", "C_Spell", "C_Timer", "C_TradeSkillUI", "Enum",
 
   -- Functions
-  "BreakUpLargeNumbers", "CanEditPublicNote", "CanGuildDemote", "CanGuildInvite", "CanGuildPromote",
+  "BreakUpLargeNumbers", "CanEditGuildInfo", "CanEditMOTD", "CanEditPublicNote", "CanGuildDemote", "CanGuildInvite", "CanGuildPromote",
   "CanGuildRemove", "CreateColor", "CreateDataProvider", "CreateFrame", "CreateScrollBoxListLinearView",
-  "GetCategoryNumAchievements", "GetClassInfo", "GetGuildInfo", "GetGuildRosterInfo",
-  "GetGuildRosterLastOnline", "GetNormalizedRealmName", "GetNumClasses", "GetNumGuildMembers",
+  "GetCategoryNumAchievements", "GetClassInfo", "GetGuildEventInfo", "GetGuildInfo", "GetGuildRosterInfo",
+  "GetGuildRosterLastOnline", "GetNormalizedRealmName", "GetNumClasses", "GetNumGuildEvents", "GetNumGuildMembers",
   "GetPlayerLink", "GetProfessionInfo", "GetProfessions", "GetPVPLifetimeStats", "GetServerTime",
   "GetStatistic", "GetStatisticsCategoryList", "GetTime", "InCombatLockdown", "IsInGuild",
-  "PanelTemplates_SetNumTabs", "PanelTemplates_SetTab", "PanelTemplates_TabResize", "PlaySound",
+  "PanelTemplates_SetNumTabs", "PanelTemplates_SetTab", "PanelTemplates_TabResize", "PlaySound", "QueryGuildEventLog",
   "SetItemRef", "SetLargeGuildTabardTextures", "StaticPopup_Show", "UnitClass", "UnitGUID", "UnitName",
 
   -- Frames, mixins and utilities

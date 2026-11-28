@@ -45,9 +45,9 @@ function UI.RequestRefresh()
   end)
 end
 
-ns.On("RosterChanged", UI.RequestRefresh)
-ns.On("DataChanged", UI.RequestRefresh)
-ns.On("ProfessionsChanged", UI.RequestRefresh)
+for _, name in ipairs({ "RosterChanged", "DataChanged", "ProfessionsChanged", "GuildInfoChanged" }) do
+  ns.On(name, UI.RequestRefresh)
+end
 
 local function updateTitle()
   local guild = ns.Roster.Get()
