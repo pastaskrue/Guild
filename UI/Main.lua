@@ -5,8 +5,9 @@ local UI = ns.UI
 -- bottom tabs and the page area. It remembers its size, position and last tab.
 --
 -- A page registers as
---   { key, title, create = function(page) end, refresh = function(page) end }
--- create builds the page's frames once; refresh redraws it while it's visible. Pages keep their
+--   { key, title, create = function(page) end, refresh = function(page) end, hidden }
+-- create builds the page's frames once; refresh redraws it while it's visible. A hidden page has no
+-- bottom tab and isn't remembered as the last tab (the character page). Pages keep their
 -- top row free left of x = UI.TOOLBAR_LEFT for the portrait, and lay their content out below
 -- y = UI.CONTENT_TOP.
 
@@ -16,7 +17,7 @@ UI.TOOLBAR_LEFT = 58
 UI.CONTENT_TOP = -34
 
 local tabs = {}
-local window, activeTab
+local window, activeTab, previousTab
 local refreshQueued = false
 
 function UI.RegisterTab(tab)
@@ -24,9 +25,9 @@ function UI.RegisterTab(tab)
 end
 
 local function findTab(key)
-  for index, tab in ipairs(tabs) do
+  for _, tab in ipairs(tabs) do
     if tab.key == key then
-      return tab, index
+      return tab
     end
   end
 end
@@ -52,23 +53,27 @@ end
 local function updateTitle()
   local guild = ns.Roster.Get()
   window:SetTitle(guild and guild.name and ("%s · Guild"):format(guild.name) or "Guild")
-  window.tabard:SetShown(guild ~= nil)
+  window.tabard:SetShown(guild ~= nil and not (activeTab and activeTab.hidden))
   if guild then
     SetLargeGuildTabardTextures("player", window.tabard.emblem, window.tabard.background, window.tabard.border)
   end
 end
 
 function UI.ShowTab(key)
-  local tab, index = findTab(key)
-  if not tab then
-    tab, index = tabs[1], 1
-  end
+  local tab = findTab(key) or tabs[1]
   if activeTab and activeTab ~= tab and activeTab.page then
     activeTab.page:Hide()
   end
+  if activeTab and not activeTab.hidden and tab.hidden then
+    previousTab = activeTab
+  end
 
   activeTab = tab
-  ns.settings.tab = tab.key
+  if not tab.hidden then
+    ns.settings.tab = tab.key
+    PanelTemplates_SetTab(window, tab.buttonIndex)
+    window.tabard:SetShown(ns.Roster.Get() ~= nil)
+  end
   if not tab.page then
     tab.page = CreateFrame("Frame", nil, window)
     tab.page:SetPoint("TOPLEFT", 8, -26)
@@ -76,8 +81,20 @@ function UI.ShowTab(key)
     tab.create(tab.page)
   end
   tab.page:Show()
-  PanelTemplates_SetTab(window, index)
   UI.RequestRefresh()
+end
+
+-- Back from a hidden page to the tab it was opened from.
+function UI.GoBack()
+  UI.ShowTab(previousTab and previousTab.key or ns.settings.tab)
+end
+
+-- The class emblem in the portrait instead of the guild tabard, for the character page.
+function UI.SetPortraitClass(class)
+  local portrait = window.PortraitContainer.portrait
+  portrait:SetTexture("Interface\\TargetingFrame\\UI-Classes-Circles")
+  portrait:SetTexCoord(unpack(CLASS_ICON_TCOORDS[class] or { 0, 1, 0, 1 }))
+  window.tabard:Hide()
 end
 
 -- The guild tabard in the portrait circle, layered the way Blizzard's guild window does it.
@@ -174,23 +191,27 @@ local function createWindow()
   createResizeGrip()
 
   window.Tabs = {}
-  for index, tab in ipairs(tabs) do
-    local button = CreateFrame("Button", nil, window, "PanelTabButtonTemplate")
-    button:SetID(index)
-    button:SetText(tab.title)
-    button:SetScript("OnClick", function()
-      PlaySound(SOUNDKIT.IG_CHARACTER_INFO_TAB)
-      UI.ShowTab(tab.key)
-    end)
-    if index == 1 then
-      button:SetPoint("TOPLEFT", window, "BOTTOMLEFT", 12, 2)
-    else
-      button:SetPoint("TOPLEFT", window.Tabs[index - 1], "TOPRIGHT", 3, 0)
+  for _, tab in ipairs(tabs) do
+    if not tab.hidden then
+      local index = #window.Tabs + 1
+      local button = CreateFrame("Button", nil, window, "PanelTabButtonTemplate")
+      button:SetID(index)
+      button:SetText(tab.title)
+      button:SetScript("OnClick", function()
+        PlaySound(SOUNDKIT.IG_CHARACTER_INFO_TAB)
+        UI.ShowTab(tab.key)
+      end)
+      if index == 1 then
+        button:SetPoint("TOPLEFT", window, "BOTTOMLEFT", 12, 2)
+      else
+        button:SetPoint("TOPLEFT", window.Tabs[index - 1], "TOPRIGHT", 3, 0)
+      end
+      PanelTemplates_TabResize(button, 15, nil, 70)
+      window.Tabs[index] = button
+      tab.buttonIndex = index
     end
-    PanelTemplates_TabResize(button, 15, nil, 70)
-    window.Tabs[index] = button
   end
-  PanelTemplates_SetNumTabs(window, #tabs)
+  PanelTemplates_SetNumTabs(window, #window.Tabs)
 
   window:SetScript("OnShow", function()
     PlaySound(SOUNDKIT.IG_CHARACTER_INFO_OPEN)
@@ -211,13 +232,11 @@ function UI.Open(tabKey)
   if not window then
     createWindow()
   end
-  if tabKey then
-    ns.settings.tab = tabKey
-  end
-  if window:IsShown() then
-    UI.ShowTab(ns.settings.tab)
-  else
+  if not window:IsShown() then
     window:Show()
+  end
+  if tabKey then
+    UI.ShowTab(tabKey)
   end
 end
 
