@@ -1,23 +1,35 @@
-name: Package and release
+name: Release
 
 on:
   push:
     tags:
-      - '**'
-
-permissions:
-  contents: write
+      - "**"
 
 jobs:
-  release:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
+  test:
+    uses: ./.github/workflows/test.yml
 
-      - name: Package and publish Guild
-        uses: BigWigsMods/packager@v2.7.0
+  release:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      # The packager reads the tags and history for the version and the file name.
+      - uses: actions/checkout@v7
         with:
-          args: '-n "{project-version}"'
+          fetch-depth: 0
+
+      - name: Package and publish
+        uses: BigWigsMods/packager@v2.7.0
         env:
-          GH_API_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_OAUTH: ${{ secrets.GITHUB_TOKEN }}
+
+      # The packager attaches the whole CHANGELOG.md; the GitHub release only keeps this version's part.
+      - name: Release notes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          awk -v v="${GITHUB_REF_NAME#v}" '/^## /{f = ($2 == v); next} f' CHANGELOG.md | sed '/./,$!d' > notes.md
+          test -s notes.md || { echo "No CHANGELOG.md section for ${GITHUB_REF_NAME#v}"; exit 1; }
+          gh release edit "$GITHUB_REF_NAME" --notes-file notes.md
