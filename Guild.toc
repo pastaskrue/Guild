@@ -1,0 +1,36 @@
+## Interface: 16001
+
+## Title: Guild
+## Notes: A guild window: chat, members, professions and craft requests, shared between guildmates.
+## Author: Ask Marius
+## Version: @project-version@
+## SavedVariables: GuildDB
+## OptionalDeps: Auctionator
+## X-Website: https://github.com/pastaskrue/addon
+## X-License: MIT
+
+Core\Util.lua
+Core\Codec.lua
+Core\Store.lua
+
+Game\Roster.lua
+Game\Comm.lua
+Game\Sync.lua
+Game\Stats.lua
+Game\Skills.lua
+Game\Professions.lua
+Game\Reagents.lua
+Game\CraftRequests.lua
+
+UI\Widgets.lua
+UI\Table.lua
+UI\SimpleList.lua
+UI\Main.lua
+UI\Chat.lua
+UI\Members.lua
+UI\Professions.lua
+UI\Requests.lua
+UI\RequestsMenu.lua
+UI\Leaderboard.lua
+
+Core\Init.lua
