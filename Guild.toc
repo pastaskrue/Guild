@@ -38,5 +38,6 @@ UI\Requests.lua
 UI\RequestsMenu.lua
 UI\Info.lua
 UI\Ranks.lua
+UI\Bank.lua
 
 Core\Init.lua
