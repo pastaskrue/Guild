@@ -348,8 +348,7 @@ local function Build(panel)
     local motdText = ns.Anon.Motd(ns.Roster.Motd())
     self.Motd:SetText(motdText ~= "" and motdText or ("|cff999999" .. L.EMPTY .. "|r"))
     self.MotdEditor:Update(motdText, can.editMotd)
-    local get = (C_GuildInfo and C_GuildInfo.GetInfoText) or rawget(_G, "GetGuildInfoText")
-    local infoText = ns.Anon.Info(ns.Try(get) or "")
+    local infoText = ns.Anon.Info(ns.Roster.InfoText())
     self.Info:SetText(infoText ~= "" and infoText or ("|cff999999" .. L.EMPTY .. "|r"))
     self.InfoEditor:Update(infoText, can.editInfo)
     self:RefreshPlay()
@@ -398,8 +397,7 @@ local function Build(panel)
   end
 
   function view:OnShow()
-    local query = rawget(_G, "QueryGuildEventLog")
-    if query then pcall(query) end
+    ns.Roster.RequestEventLog()
     self.staged = {}
     local request = C_GuildInfo and C_GuildInfo.RequestPreferredPlaySettings
     if request then ns.Try(request) end

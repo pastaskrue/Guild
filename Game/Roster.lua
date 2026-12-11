@@ -12,40 +12,70 @@ Roster.version = 0
 local members, byKey, byGuid = {}, {}, {}
 local joined = {} -- nameKey -> days ago (from the event log)
 local pending = false
-local lastRequest = 0
+local lastRequest = -math.huge
 local emptyRetries = 0 -- requests again after an empty roster while in a guild
 local EMPTY_RETRIES = 5
+local ROSTER_GAP, EVENT_LOG_GAP = 10, 30
+local rosterRequest, eventLogRequest = {}, {}
+
+-- A forced refresh still shares the server cooldown with every other caller.
+local function RequestWithGap(request, gap, getAPI)
+  if request.waiting or not IsInGuild() then return end
+  local function Send()
+    request.waiting = nil
+    if not IsInGuild() then return end
+    local api = getAPI()
+    if api then
+      request.lastAt = GetTime()
+      ns.Try(api)
+    end
+  end
+  local wait = (request.lastAt or -math.huge) + gap - GetTime()
+  if wait > 0 then
+    request.waiting = true
+    C_Timer.After(wait, Send)
+  else
+    Send()
+  end
+end
+
+local function RosterAPI()
+  return (C_GuildInfo and C_GuildInfo.GuildRoster) or rawget(_G, "GuildRoster")
+end
+
+local function EventLogAPI()
+  return rawget(_G, "QueryGuildEventLog")
+end
+
+function Roster.RequestEventLog()
+  RequestWithGap(eventLogRequest, EVENT_LOG_GAP, EventLogAPI)
+end
 
 -- rosterOnly leaves the guild event log alone (the regular request of Game/Ding.lua: the log's answer
 -- would mean a second scan each time)
 function Roster.Request(force, rosterOnly)
   local now = GetTime()
-  if not force and now - lastRequest < 10 then return end
+  if not force and now - lastRequest < ROSTER_GAP then return end
   lastRequest = now
-  local request = (C_GuildInfo and C_GuildInfo.GuildRoster) or rawget(_G, "GuildRoster")
-  if request then pcall(request) end
-  if rosterOnly then return end
-  local queryLog = rawget(_G, "QueryGuildEventLog")
-  if queryLog then pcall(queryLog) end
+  RequestWithGap(rosterRequest, ROSTER_GAP, RosterAPI)
+  if not rosterOnly then Roster.RequestEventLog() end
 end
 
--- Online and offline lines in the chat ask for the roster (Game/Chat.lua). A guild of a thousand has
--- them every few seconds, and each answer was a whole scan and redraw: at most one request per
--- REQUEST_GAP seconds, the last change still asked for at the end of it.
-local REQUEST_GAP = 5
-local soon
+-- Online and offline chat lines coalesce with all other roster requests.
 function Roster.RequestSoon()
-  if soon then return end
-  local wait = lastRequest + REQUEST_GAP - GetTime()
-  if wait <= 0 then
-    Roster.Request(true)
-    return
-  end
-  soon = true
-  C_Timer.After(wait, function()
-    soon = nil
-    Roster.Request(true)
-  end)
+  Roster.Request(true)
+end
+
+-- Forever protects this read in combat. Use the last readable guild text while it is locked.
+function Roster.InfoText()
+  local guild = ns.GuildData()
+  local cached = guild and type(guild.info) == "string" and guild.info or ""
+  if ns.Try(rawget(_G, "InCombatLockdown")) ~= false then return cached end
+  local api = (C_GuildInfo and C_GuildInfo.GetInfoText) or rawget(_G, "GetGuildInfoText")
+  local info = ns.Try(api)
+  if ns.IsSecret(info) or type(info) ~= "string" then return cached end
+  if guild then guild.info = info end
+  return info
 end
 
 local function ReadEventLog()
