@@ -253,6 +253,7 @@ ns.L = setmetatable({
   OPEN_WITH_J = "Press J or use the guild button on the micro menu to open the guild window.",
   NOT_IN_COMBAT = "Guild actions are not possible in combat.",
   GROUP_INVITE_SHORT = "Group invite",
+  GROUP_INVITE_AGAIN = "Member selected. Click Group invite again.",
   REMOVE_CONFIRM = "Remove %s from the guild?\nThis cannot be undone.",
   COPY_NAME = "Copy name",
   COPY_HINT = "Ctrl+C copies, Escape closes",

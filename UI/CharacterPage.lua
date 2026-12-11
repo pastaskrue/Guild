@@ -725,7 +725,28 @@ local function Build()
     hero.NoteBlocks[key] = block
   end
   hero.Whisper = W.Button(hero, L.WHISPER, function() if page.member then UI.Whisper(page.member.fullName) end end, 110)
-  hero.Invite = W.Button(hero, L.GROUP_INVITE_SHORT, function() if page.member then ns.Roster.GroupInvite(page.member) end end, 110)
+  hero.Invite = W.Button(hero, L.GROUP_INVITE_SHORT, nil, 110)
+  UI.SecureAction(hero.Invite, function()
+    local member = page.member
+    local button = UI.Notes.GroupInviteButton(member)
+    if button then
+      return { click = button, releaseOnly = true, ready = function()
+        return hero.Invite:IsVisible() and page.member and page.member.key == member.key
+          and UI.Notes.GroupInviteButton(page.member) == button
+      end }
+    end
+  end, nil, function() ns.Print(L.BLIZZARD_PART_MISSING) end)
+  hero.Invite:HookScript("OnEnter", function(self)
+    local m = page.member
+    if not self:IsEnabled() or not m or UI.Notes.GroupInviteButton(m) then return end
+    -- Pages opened without clicking a guild roster row first need Blizzard to select the member.
+    UI.Notes.HoverButton(self, m, function() return page.member == m and self:IsEnabled() end, function()
+      if UI.Notes.GroupInviteButton(page.member) then
+        ns.Print(L.GROUP_INVITE_AGAIN)
+        C_Timer.After(0, function() UI.RefreshSecureAction(self) end)
+      end
+    end)
+  end)
   -- rank and notes: Blizzard's own member panel beside the page shows once Blizzard picked the member.
   -- A click on a member row picks them; this button does the same for a page opened without one (a
   -- chat name, the member menu). Its click only reaches it when no pick lay over it (UI/Notes.lua).
@@ -1015,7 +1036,8 @@ local function Build()
     hero.Invite:ClearAllPoints()
     hero.Invite:SetPoint("BOTTOMLEFT", hero, "BOTTOM", 3, y)
     hero.Whisper:SetEnabled(m.online or false)
-    hero.Invite:SetEnabled(m.online or false)
+    hero.Invite:SetEnabled(m.online == true and not ns.Names.Same(m.fullName, ns.PlayerName()))
+    UI.RefreshSecureAction(hero.Invite)
 
     -- heights of what goes under the model; the notes give up lines before the model gets small
     local cardH = hero:GetHeight() or 0

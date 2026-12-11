@@ -334,6 +334,13 @@ local function Picked(m)
   return IsGuid(info, m.guid)
 end
 
+-- Only relay the click when Blizzard's own invite button is set to the right member.
+function Notes.GroupInviteButton(m)
+  if not (m and m.online) or not Picked(m) then return nil end
+  local button = Part(Detail(), "GroupInviteButton")
+  if button and button.IsEnabled and button:IsEnabled() then return button end
+end
+
 -- The secure pick button -------------------------------------------------------------------------
 
 local pick
@@ -375,7 +382,8 @@ local function Pick()
   pick:SetAttribute("type1", "click")
   pick:SetAttribute("type2", "click")
   pick:SetScript("PostClick", function(self, button, down)
-    if (down and true or false) ~= KeyDownMode() then return end -- registered for both; act once
+    local afterSelect = rawget(self, "afterSelect")
+    if (down and true or false) ~= (not afterSelect and KeyDownMode()) then return end
     local owner, m, forward, onClick = self.owner, self.member, self.forward, self.onClick
     if not InCombatLockdown() then self:Hide() end
     -- over a name in the chat (Notes.HoverLink): the chat's own click, the right one included
@@ -386,6 +394,7 @@ local function Pick()
     end
     if button == "RightButton" and self.blizzardMenu then return end -- Blizzard's menu instead of Guild's
     if m then AfterPick() end
+    if button == "LeftButton" and afterSelect then afterSelect() end
     if forward then Forward(owner, button) end
   end)
   pick:SetScript("OnDoubleClick", function(self, button)
@@ -434,7 +443,7 @@ local function LayPick(owner, m, forward, hint)
   end
   local left, bottom = owner:GetLeft(), owner:GetBottom()
   if not (left and bottom) then return false end
-  p.owner, p.member, p.forward, p.hint, p.onClick, p.still = owner, m, forward, hint, nil, nil
+  p.owner, p.member, p.forward, p.hint, p.onClick, p.still, p.afterSelect = owner, m, forward, hint, nil, nil, nil
   -- right: Blizzard's guild member menu, but not in the gamepad interface. There the game puts the
   -- menu beside the row it opens from, and Blizzard's list lies off screen: the menu stood empty at
   -- the screen's edge (seen in game 2026-11-22). Guild's own menu opens instead (PostClick).
@@ -442,6 +451,7 @@ local function LayPick(owner, m, forward, hint)
   p:SetAttribute("type2", p.blizzardMenu and "click" or nil)
   p:SetAttribute("clickbutton1", row)
   p:SetAttribute("clickbutton2", p.blizzardMenu and row or nil)
+  p:SetAttribute("useOnKeyDown", nil)
   local scale = owner:GetEffectiveScale() / UIParent:GetEffectiveScale()
   p:ClearAllPoints()
   p:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left * scale, bottom * scale)
@@ -496,11 +506,12 @@ function Notes.HoverLink(frame, m, onClick, still, retry)
   local scale = UIParent:GetEffectiveScale()
   if not (x and y and scale and scale > 0) then return end
   local p = Pick()
-  p.owner, p.member, p.forward, p.hint, p.onClick, p.still = frame, m, false, nil, onClick, still
+  p.owner, p.member, p.forward, p.hint, p.onClick, p.still, p.afterSelect = frame, m, false, nil, onClick, still, nil
   p.blizzardMenu = false
   p:SetAttribute("clickbutton1", row)
   p:SetAttribute("type2", nil)
   p:SetAttribute("clickbutton2", nil)
+  p:SetAttribute("useOnKeyDown", nil)
   p:ClearAllPoints()
   p:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x / scale, y / scale)
   p:SetSize(LINK_PICK, LINK_PICK)
@@ -511,10 +522,22 @@ end
 -- click on a member row. The page is often opened without such a click: a name in the chat, Guild's
 -- member menu, the page that stayed open while Blizzard's panel closed. Blizzard's row may appear a
 -- moment after the list grew: tried again while the mouse stays on the button.
-function Notes.HoverButton(owner, m)
-  if not (owner and m) or LayPick(owner, m, false) then return end
+function Notes.HoverButton(owner, m, still, afterSelect)
+  if not (owner and m) then return end
+  local function Lay()
+    if still and not still() then return true end
+    if not LayPick(owner, m, false) then return false end
+    pick.still, pick.afterSelect = still, afterSelect
+    if afterSelect then
+      pick:SetAttribute("useOnKeyDown", false)
+      pick:SetAttribute("type2", nil)
+      pick:SetAttribute("clickbutton2", nil)
+    end
+    return true
+  end
+  if Lay() then return end
   C_Timer.After(0.2, function()
-    if owner:IsVisible() and owner:IsMouseOver() then LayPick(owner, m, false) end
+    if owner:IsVisible() and owner:IsMouseOver() then Lay() end
   end)
 end
 

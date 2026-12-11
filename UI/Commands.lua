@@ -140,13 +140,21 @@ end
 
 local function Overlay()
   if overlay then return overlay end
-  overlay = ns.CreateFrame("Button", "GuildySecureOverlay", UIParent, "SecureActionButtonTemplate")
+  overlay = ns.CreateFrame("Button", "GuildySecureOverlay", UIParent, "SecureActionButtonTemplate,SecureHandlerStateTemplate")
+  if RegisterStateDriver then
+    overlay:SetAttribute("_onstate-combat", [[ if newstate == "combat" then self:Hide() end ]])
+    RegisterStateDriver(overlay, "combat", "[combat] combat; nocombat")
+  end
   overlay:SetFrameStrata("TOOLTIP")
   overlay:RegisterForClicks("AnyUp", "AnyDown")
   -- the secure action runs on one edge only: key down when "cast on key down" is on, else release.
   -- before and after run on that same edge, right around the action.
   overlay:SetScript("PreClick", function(self, _, down)
-    if (down and true or false) ~= KeyDownMode() then return end
+    if (down and true or false) ~= (not self.releaseOnly and KeyDownMode()) then return end
+    if self.ready and ns.Try(self.ready) ~= true and not InCombatLockdown() then
+      self:SetAttribute("clickbutton", nil)
+      return
+    end
     if self.before then ns.SafeCall(self.before) end
   end)
   -- the overlay is invisible: it lights up the button below it in that button's own style
@@ -177,7 +185,7 @@ local function Overlay()
     end
   end)
   overlay:SetScript("PostClick", function(self, mouseButton, down)
-    if (down and true or false) ~= KeyDownMode() then return end
+    if (down and true or false) ~= (not self.releaseOnly and KeyDownMode()) then return end
     local after = self.after
     if self.owner and self.owner.UnlockHighlight then self.owner:UnlockHighlight() end
     -- the controller's cursor was on the overlay: back onto the button below, not left on a hidden frame
@@ -192,7 +200,8 @@ local function Overlay()
 end
 
 -- Lays the overlay over button (out of combat). action = {click = Blizzard button} or
--- {macro = "/gdemote Name"}, plus optional before (right before the action) and after (once done).
+-- {macro = "/gdemote Name"}, plus optional ready (recheck the click target), before, after, and
+-- releaseOnly for an action bound to the left button's release regardless of the cast-on-key setting.
 function UI.ShowOverlay(button, action, tooltip)
   if InCombatLockdown() or type(action) ~= "table" or not (action.click or action.macro) or not button:IsVisible() then return end
   -- at the guild banker Guild shows without Blizzard's window (UI.ShowAtBank): none of its buttons to click
@@ -210,7 +219,15 @@ function UI.ShowOverlay(button, action, tooltip)
     o:SetAttribute("clickbutton", action.click)
     o:SetAttribute("macrotext", nil)
   end
-  o.tooltip, o.before, o.after, o.owner = tooltip, action.before, action.after, button
+  o.tooltip, o.ready, o.before, o.after, o.owner = tooltip, action.ready or false, action.before, action.after, button
+  o.releaseOnly = action.releaseOnly == true
+  if o.releaseOnly then
+    o:RegisterForClicks("LeftButtonUp")
+    o:SetAttribute("useOnKeyDown", false)
+  else
+    o:RegisterForClicks("AnyUp", "AnyDown")
+    o:SetAttribute("useOnKeyDown", nil)
+  end
   o.beside = button.sideTab == true -- side tabs: tooltip beside the tab instead of above it
   o:ClearAllPoints()
   o:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left * scale, bottom * scale)
@@ -239,7 +256,12 @@ end
 function UI.SecureAction(button, getAction, tooltip, onPlainClick)
   local function Lay(self)
     if self.IsEnabled and not self:IsEnabled() then return end
-    UI.ShowOverlay(self, getAction(self), type(tooltip) == "function" and tooltip(self) or tooltip)
+    local action = getAction(self)
+    if action then
+      UI.ShowOverlay(self, action, type(tooltip) == "function" and tooltip(self) or tooltip)
+    elseif overlay and overlay.owner == self then
+      UI.HideOverlay()
+    end
   end
   button.relayOverlay = Lay
   button:HookScript("OnEnter", Lay)
