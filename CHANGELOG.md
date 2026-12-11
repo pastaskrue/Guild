@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## Unreleased
 
+## [2.1.0] - 2026-12-11
+
+### Added
+
+- **Overview → Dungeons** tracks future clears for Excavation Site, The Drowned City, Krol'dok Stronghold, and Blackmaw Hold. Defeating the final boss updates your count and shares it with the guild.
+
+### Fixed
+
+- Request character profiles only from active Guild users to prevent chat errors about guildmates without the addon. Retry interrupted transfers and skip duplicate sends.
+- Hide member previews while the right-click menu is open. Character pages use Blizzard's group invite button.
+- Limit repeated roster and guild log requests, keep guild information readable during combat, and show event deletion when Blizzard allows it.
+- Show unlimited bank gold allowances correctly and prevent nearby chart labels from overlapping.
+- Keep hidden Blizzard controls from intercepting clicks around the guild window.
+- Fit Armory previews to the member's race and sex, clear the previous model, and wait briefly for gear to load before showing the preview.
+
 ## [2.0.2] - 2026-11-28
 
 ### Changed
