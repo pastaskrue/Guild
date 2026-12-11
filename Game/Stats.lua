@@ -217,6 +217,24 @@ function GameStats.UpdateOwn()
   end
 end
 
+-- New Forever dungeons without a Blizzard statistic are counted from completed encounter events.
+local lastEncounter = {}
+function GameStats.OnEncounterEnd(encounterID, _, _, _, success)
+  if ns.AnySecret(encounterID, success) or success ~= 1 then return end
+  local id = S.EncounterStat(encounterID)
+  if not id then return end
+  local now = GetTime()
+  if lastEncounter[id] and now - lastEncounter[id] < 10 then return end
+  local guild = ns.GuildData()
+  if not guild then return end
+  lastEncounter[id] = now
+  local player = ns.PlayerName()
+  local key = ns.Names.Key(player)
+  S.RecordEncounter(ns.Store.Member(guild, player), id, ns.Now(), GameDate)
+  Fire(key)
+  ns.Sync.ShareStats(key)
+end
+
 -- PLAYER_EQUIPMENT_CHANGED: read again a few seconds later (changing a whole set is one reading)
 local gearTimer
 function GameStats.OnEquipmentChanged()

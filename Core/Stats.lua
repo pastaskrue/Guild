@@ -76,8 +76,10 @@ Stats.CATALOG = {
 }
 
 -- Five-player dungeons of Forever by minimum level (as on raidy.app), then the raids; stats = their end
--- boss statistics (Dalaran and the Scarlet Monastery have two, dungeons the game has no statistic for
--- yet none: their name is the locale key FAME_DUNGEON_<KEY>). icon = the game's dungeon picture
+-- boss statistics (Dalaran and the Scarlet Monastery have two). For new dungeons whose final boss
+-- has no game statistic, encounter = the final boss's DungeonEncounter ID and boss = its name.
+-- Their own counters use IDs above Blizzard's and below GEAR_BASE, like DAYS.
+-- icon = the game's dungeon picture
 -- Interface\LFGFrame\LFGIcon-<icon>; art = an icon of Interface\Icons in its place (the new Forever
 -- dungeons have no picture, older clients may lack one). new = added by WoW Forever.
 -- Faction (Stats.SetFaction): Blizzard counts an Alliance character's Hall of Thanes end boss as
@@ -93,23 +95,23 @@ Stats.ALL_DUNGEONS = {
   { key = "wailing", min = 17, max = 24, stats = { 15028 }, icon = "WailingCaverns", art = "Spell_Nature_NullifyPoison" },
   { key = "deadmines", min = 17, max = 26, stats = { 63570 }, icon = "Deadmines", art = "INV_Pick_02" },
   { key = "shadowfang", min = 22, max = 30, stats = { 1092 }, icon = "ShadowfangKeep", art = "Spell_Shadow_SummonFelHunter" },
-  { key = "excavation", new = true, min = 24, max = 29, stats = {}, art = "Trade_Archaeology" },
+  { key = "excavation", new = true, min = 24, max = 29, encounter = 3482, boss = "Relic Guardian", art = "Trade_Archaeology" },
   { key = "blackfathom", min = 24, max = 32, stats = { 6137 }, icon = "BlackfathomDeeps", art = "Spell_Frost_SummonWaterElemental" },
   { key = "stockade", uncounted = true, min = 24, max = 32, stats = { 15029 }, icon = "StormwindStockades", art = "INV_Misc_Key_04" },
   { key = "dalaran", new = true, min = 28, max = 33, stats = { 63572, 63589 }, art = "Spell_Holy_MagicalSentry" },
   { key = "gnomeregan", min = 29, max = 38, stats = { 6140 }, icon = "Gnomeregan", art = "INV_Gizmo_02" },
   { key = "kraul", min = 29, max = 38, stats = { 6139 }, icon = "RazorfenKraul", art = "INV_Misc_Root_01" },
   { key = "scarlet", min = 34, max = 45, stats = { 6786, 1093 }, icon = "ScarletMonastery", art = "INV_Helmet_17" },
-  { key = "drowned", new = true, min = 35, max = 40, stats = {}, art = "Spell_Frost_FrostWard" },
+  { key = "drowned", new = true, min = 35, max = 40, encounter = 3479, boss = "Min'loth the Serpent", art = "Spell_Frost_FrostWard" },
   { key = "downs", min = 37, max = 46, stats = { 6141 }, icon = "RazorfenDowns", art = "Spell_Frost_FrostNova" },
-  { key = "kroldok", new = true, min = 40, max = 45, stats = {}, art = "Ability_Warrior_WarCry" },
+  { key = "kroldok", new = true, min = 40, max = 45, encounter = 3451, boss = "Overseer Mugg", art = "Ability_Warrior_WarCry" },
   { key = "uldaman", min = 41, max = 51, stats = { 6142 }, icon = "Uldaman", art = "INV_Misc_StoneTablet_05" },
   { key = "zulfarrak", min = 44, max = 54, stats = { 1094 }, icon = "ZulFarak", art = "INV_Misc_Head_Troll_01" },
   { key = "maraudon", min = 46, max = 55, stats = { 6143 }, icon = "Maraudon", art = "Spell_Nature_EarthBindTotem" },
   { key = "alcaz", new = true, min = 48, max = 53, stats = { 63575 }, art = "Spell_Shadow_Teleport" },
   { key = "sunken", min = 50, max = 60, stats = { 6144 }, icon = "SunkenTemple", art = "INV_Misc_Head_Dragon_Green" },
   { key = "brd", min = 52, max = 60, stats = { 1095 }, icon = "BlackrockDepths", art = "INV_Hammer_Unique_Sulfuras" },
-  { key = "blackmaw", new = true, min = 55, max = 60, stats = {}, art = "Ability_Hunter_Pet_Bear" },
+  { key = "blackmaw", new = true, min = 55, max = 60, encounter = 3334, boss = "Varrox Bleakhoof", art = "Ability_Hunter_Pet_Bear" },
   { key = "lbrs", min = 55, max = 60, stats = { 6145 }, icon = "BlackrockSpire", art = "INV_Misc_Head_Orc_01" },
   { key = "ubrs", min = 55, max = 60, stats = { 1096 }, icon = "BlackrockSpire", art = "INV_Misc_Head_Dragon_Black" },
   { key = "diremaul", min = 56, max = 60, stats = { 6146 }, icon = "DireMaul", art = "INV_Misc_Head_Ogre_01" },
@@ -120,6 +122,16 @@ Stats.ALL_DUNGEONS = {
   { key = "hyjal", raid = true, stats = { 63580 }, art = "INV_Misc_Herb_02" },
   { key = "onyxia", raid = true, stats = { 1098 }, icon = "Onyxia", art = "INV_Misc_Head_Dragon_01" },
 }
+-- This ID also marks snapshots that include the encounter counters, even when they were all zero.
+local ENCOUNTER_BASE = 9801000
+local encounterStats = {}
+for _, dungeon in ipairs(Stats.ALL_DUNGEONS) do
+  if dungeon.encounter then
+    local id = ENCOUNTER_BASE + dungeon.encounter
+    dungeon.stats = { id }
+    encounterStats[dungeon.encounter] = id
+  end
+end
 for _, category in ipairs(Stats.CATALOG) do
   if category.bosses then
     for _, dungeon in ipairs(Stats.ALL_DUNGEONS) do
@@ -192,6 +204,10 @@ end
 -- Stats.DUNGEONS entry of an end boss statistic
 function Stats.DungeonOf(id)
   return dungeonOf[id]
+end
+
+function Stats.EncounterStat(encounterID)
+  return encounterStats[encounterID]
 end
 
 -- money = the game shows the value as gold/silver/copper; tenths = stored times ten
@@ -267,7 +283,10 @@ function Stats.Wanted()
     wanted = {}
     for _, category in ipairs(Stats.CATALOG) do
       if not category.isLocal then
-        for _, id in ipairs(category.stats) do wanted[id] = true end
+        for _, id in ipairs(category.stats) do
+          local dungeon = category.bosses and Stats.DungeonOf(id)
+          if not (dungeon and dungeon.encounter) then wanted[id] = true end
+        end
       end
     end
   end
@@ -437,6 +456,24 @@ local function KeepRank(rec, before)
   if before and rec.v and not rec.v[Stats.PVP_RANK] then rec.v[Stats.PVP_RANK] = before end
 end
 
+-- Nearby reads and older clients do not include the addon-owned counters.
+local function KeepEncounterCounts(values, known)
+  if not values or not known then return false end
+  local changed = false
+  for _, id in pairs(encounterStats) do
+    local count = known[id]
+    if count and count > (values[id] or 0) then
+      values[id] = count
+      changed = true
+    end
+  end
+  if known[ENCOUNTER_BASE] and not values[ENCOUNTER_BASE] then
+    values[ENCOUNTER_BASE] = 1
+    changed = true
+  end
+  return changed
+end
+
 -- Stores newly read values (own or read nearby) for a member. Returns true when anything changed.
 function Stats.Update(member, values, ts, src, date)
   local rec = member.stats
@@ -448,10 +485,12 @@ function Stats.Update(member, values, ts, src, date)
   local month = Stats.MonthKey(ts, date)
   local changed = false
   values = Copy(values)
+  if src == "self" then values[ENCOUNTER_BASE] = 1 end
   if src == "seen" then Stats.CleanGear(values) end
   Stats.CleanRecord(rec)
-  local daysBefore = rec.v and rec.v[Stats.DAYS]
-  local rankBefore = rec.v and rec.v[Stats.PVP_RANK]
+  local before = rec.v
+  local daysBefore = before and before[Stats.DAYS]
+  local rankBefore = before and before[Stats.PVP_RANK]
   if not rec.ts or ts > rec.ts or (ts == rec.ts and (PRIORITY[src] or 0) > (PRIORITY[rec.src] or 0)) then
     local new = Copy(values)
     -- a reading without equipment (read nearby, item info not loaded) keeps the last known equipment
@@ -465,18 +504,40 @@ function Stats.Update(member, values, ts, src, date)
   end
   KeepDays(rec, daysBefore, values[Stats.DAYS])
   KeepRank(rec, rankBefore)
-  if not rec.months[month] then
-    rec.months[month] = { ts = ts, v = Copy(values) }
+  changed = KeepEncounterCounts(rec.v, before) or changed
+  local snapshot = rec.months[month]
+  if not snapshot then
+    local baseline = Copy(values)
+    KeepEncounterCounts(baseline, before)
+    rec.months[month] = { ts = ts, v = baseline }
     changed = true
-  elseif Stats.HasGear(values) and not Stats.HasGear(rec.months[month].v) then
-    -- equipment first seen this month: it is the month's starting point
-    for id, value in pairs(values) do
-      if id > Stats.GEAR_BASE then rec.months[month].v[id] = value end
+  else
+    if not snapshot.v[ENCOUNTER_BASE] then
+      changed = KeepEncounterCounts(snapshot.v, before) or changed
+      if values[ENCOUNTER_BASE] then
+        changed = KeepEncounterCounts(snapshot.v, values) or changed
+      end
     end
-    changed = true
+    if Stats.HasGear(values) and not Stats.HasGear(snapshot.v) then
+      -- equipment first seen this month: it is the month's starting point
+      for id, value in pairs(values) do
+        if id > Stats.GEAR_BASE then snapshot.v[id] = value end
+      end
+      changed = true
+    end
   end
   PruneMonths(rec.months)
   return changed
+end
+
+function Stats.RecordEncounter(member, id, ts, date)
+  local previous = member.stats
+  local previousTs = previous and previous.ts or 0
+  -- Capture a new month's starting count before recording the kill.
+  Stats.Update(member, previous and previous.v or {}, ts, "self", date)
+  local rec = member.stats
+  rec.v[id] = (rec.v[id] or 0) + 1
+  rec.ts, rec.src = math.max(ts, previousTs + 1), "self"
 end
 
 local function ValidValues(raw)
@@ -521,8 +582,9 @@ function Stats.Merge(member, incoming)
   rec.months = type(rec.months) == "table" and rec.months or {}
   Stats.CleanRecord(rec)
   local changed = false
-  local daysBefore = rec.v and rec.v[Stats.DAYS]
-  local rankBefore = rec.v and rec.v[Stats.PVP_RANK]
+  local before = rec.v
+  local daysBefore = before and before[Stats.DAYS]
+  local rankBefore = before and before[Stats.PVP_RANK]
   if not rec.ts or incoming.ts > rec.ts
     or (incoming.ts == rec.ts and (PRIORITY[incoming.src] or 0) > (PRIORITY[rec.src] or 0)) then
     local values = Copy(incoming.v)
@@ -536,11 +598,17 @@ function Stats.Merge(member, incoming)
   end
   KeepDays(rec, daysBefore, incoming.v and incoming.v[Stats.DAYS])
   KeepRank(rec, rankBefore)
+  changed = KeepEncounterCounts(rec.v, before) or changed
+  changed = KeepEncounterCounts(rec.v, incoming.v) or changed
   for month, snap in pairs(incoming.months or {}) do
     local mine = rec.months[month]
     if not mine or snap.ts < mine.ts then
-      rec.months[month] = { ts = snap.ts, v = Copy(snap.v) }
+      local values = Copy(snap.v)
+      if mine and not values[ENCOUNTER_BASE] then KeepEncounterCounts(values, mine.v) end
+      rec.months[month] = { ts = snap.ts, v = values }
       changed = true
+    elseif not mine.v[ENCOUNTER_BASE] then
+      changed = KeepEncounterCounts(mine.v, snap.v) or changed
     end
   end
   PruneMonths(rec.months)

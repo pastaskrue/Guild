@@ -102,6 +102,10 @@ local FLOW_COLORS = {
 
 local function StatName(id)
   if SPECIAL[id] then return ns.L[SPECIAL[id]] end
+  local dungeon = S.DungeonOf(id)
+  if dungeon and dungeon.boss then
+    return ns.L.FAME_DUNGEON_BOSS_STAT:format(dungeon.boss, ns.L["FAME_DUNGEON_" .. dungeon.key:upper()])
+  end
   local _, name = ns.Try(rawget(_G, "GetAchievementInfo"), id)
   return name or ("#" .. tostring(id))
 end
@@ -1102,6 +1106,7 @@ local function Build(panel, leaderboard)
       GameTooltip:AddLine(d.raid and L.FAME_DUNGEON_RAID or L.FAME_DUNGEON_LEVEL:format(d.min, d.max), 1, 1, 1)
       if d.new then GameTooltip:AddLine(L.FAME_DUNGEON_NEW, 0.31, 0.84, 0.31) end
       for _, id in ipairs(d.stats) do GameTooltip:AddLine(StatName(id), 0.8, 0.8, 0.8, true) end
+      if d.encounter then GameTooltip:AddLine(L.FAME_DUNGEON_TRACKED, 0.6, 0.6, 0.6, true) end
       if d.lost then GameTooltip:AddLine(L.FAME_DUNGEON_LOST, 0.6, 0.6, 0.6, true)
       elseif not d.stats[1] then GameTooltip:AddLine(L.FAME_DUNGEON_NO_STAT, 0.6, 0.6, 0.6, true) end
       if d.merged then GameTooltip:AddLine(L.FAME_DUNGEON_MERGED, 0.6, 0.6, 0.6, true) end

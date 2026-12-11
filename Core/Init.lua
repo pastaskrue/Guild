@@ -83,6 +83,7 @@ local HANDLERS = {
     ns.GameBlacklist.OnUnit("mouseover", "seen")
   end,
   INSPECT_ACHIEVEMENT_READY = function(guid) ns.GameStats.OnComparisonReady(guid) end,
+  ENCOUNTER_END = function(...) ns.GameStats.OnEncounterEnd(...) end,
   INSPECT_READY = function(guid) ns.GameStats.OnInspectReady(guid) end,
   INSPECT_HONOR_UPDATE = function() ns.GameStats.OnInspectHonor() end,
   -- Forever's PvP rank is the renown level of the rank points faction (Game/Stats.lua)
