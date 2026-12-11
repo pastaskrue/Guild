@@ -620,6 +620,54 @@ GameGear.RACE_FILES = { [1] = "Human", [2] = "Orc", [3] = "Dwarf", [4] = "NightE
   [7] = "Gnome", [8] = "Troll", [10] = "BloodElf", [11] = "Draenei" }
 GameGear.TILES = "Interface\\DressUpFrame\\DressUpBackground-"
 
+function GameGear.RaceFile(race)
+  if type(race) ~= "number" or ns.IsSecret(race) then return nil end
+  local known = GameGear.RACE_FILES[race]
+  if known then return known end
+  local creature = rawget(_G, "C_CreatureInfo")
+  local info = creature and ns.Try(rawget(creature, "GetRaceInfo"), race)
+  local file = type(info) == "table" and not ns.IsSecret(info) and info.clientFileString
+  return type(file) == "string" and not ns.IsSecret(file) and file ~= "" and file or nil
+end
+
+-- Skyborne and blood elves share camera values. Use the blood elf actor if the scene has no Skyborne actor.
+local function ActorRace(scene, raceFile, sex)
+  if raceFile ~= "Skyborne" or type(scene.GetActorByTag) ~= "function" then return raceFile end
+  local gender = sex == 2 and "male" or "female"
+  local own = ns.Try(scene.GetActorByTag, scene, "skyborne-" .. gender)
+    or ns.Try(scene.GetActorByTag, scene, "skyborne")
+  return type(own) == "table" and raceFile or "BloodElf"
+end
+
+-- The dressing scene has actors positioned and scaled for different races and sexes. Asking it for
+-- the default actor uses the viewer's dimensions. Clear other actors that kept models across transitions.
+function GameGear.PlayerActor(scene, route)
+  local raceFile, sex
+  if route.kind == "unit" then
+    local _, file = ns.Try(rawget(_G, "UnitRace"), route.unit)
+    local unitSex = ns.Try(rawget(_G, "UnitSex"), route.unit)
+    if not ns.AnySecret(file, unitSex) then raceFile, sex = file, unitSex end
+  elseif route.kind ~= "player" then
+    raceFile, sex = GameGear.RaceFile(route.race), route.sex
+  end
+  local actor
+  if type(raceFile) == "string" and (sex == 2 or sex == 3) then
+    actor = ns.Try(scene.GetPlayerActor, scene, nil, nil, ActorRace(scene, raceFile, sex), sex)
+  else
+    actor = ns.Try(scene.GetPlayerActor, scene)
+  end
+  if type(actor) ~= "table" then return nil end
+  local iter, state, first = ns.Try(scene.EnumerateActiveActors, scene)
+  if type(iter) == "function" then
+    pcall(function()
+      for other in iter, state, first do
+        if other ~= actor and type(other) == "table" then ns.Try(other.ClearModel, other) end
+      end
+    end)
+  end
+  return actor
+end
+
 -- The atlas info of name when the client has that atlas
 function GameGear.Atlas(name)
   local textures = rawget(_G, "C_Texture")
@@ -651,6 +699,19 @@ function GameGear.ModelBackground(raceFile, classFile, probe)
     if info then return { source = "class atlas", name = name, info = info } end
   end
   return nil
+end
+
+-- Whether the client is still loading any of the member's stored items.
+function GameGear.StoredGearLoading(m)
+  local rec = Record(m)
+  if not (rec and type(rec.items) == "table") then return false end
+  for slot = 1, 19 do
+    local item = rec.items[slot]
+    if type(item) == "table" and IsItemId(item.id) and not GameGear.IsGone(item.id) and IsCached(item.id) == false then
+      return true
+    end
+  end
+  return false
 end
 
 -- Undresses actor and dresses it in member m's stored items

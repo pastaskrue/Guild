@@ -112,9 +112,8 @@ local function Stale()
   Watch()
 end
 
--- A scene of the page's template, parked: scene, actor and the camera's distance; nil when the client
--- has no such scene
-local function NewScene()
+-- A parked scene, its race and sex actor, and the camera distance.
+local function NewScene(race, sex)
   local scene = table.remove(spare)
   if not scene then
     local ok, frame = pcall(ns.CreateFrame, "ModelScene", nil, UIParent, "ModelSceneMixinTemplate")
@@ -126,8 +125,8 @@ local function NewScene()
   end
   Park(scene)
   pcall(scene.TransitionToModelSceneID, scene, MODEL_SCENE, 1, 1, true)
-  local actor = ns.Try(scene.GetPlayerActor, scene)
-  if type(actor) ~= "table" then
+  local actor = ns.GameGear.PlayerActor(scene, { kind = "donor", race = race, sex = sex })
+  if not actor then
     scene:Hide()
     spare[#spare + 1] = scene
     return nil
@@ -140,7 +139,7 @@ end
 
 -- Builds the body of race and sex from donor unit: true when the game took it
 local function Build(race, sex, unit)
-  local scene, actor, distance = NewScene()
+  local scene, actor, distance = NewScene(race, sex)
   if not scene then return false end
   if not ns.GameGear.LoadModel(actor, { kind = "donor", unit = unit, race = race, sex = sex }) then
     scene:Hide()
@@ -234,7 +233,7 @@ function ModelPool.Lines()
   local lines = {}
   for _, key in ipairs(keys) do
     local b = bodies[key]
-    lines[#lines + 1] = ("modeltest pool: race %d (%s), sex %d: %s%s"):format(b.race, ns.GameGear.RACE_FILES[b.race] or "?",
+    lines[#lines + 1] = ("modeltest pool: race %d (%s), sex %d: %s%s"):format(b.race, ns.GameGear.RaceFile(b.race) or "?",
       b.sex, b.ready and "ready" or "loading", b.user and (", on the page for " .. b.user) or "")
   end
   local _, count = Wanted()

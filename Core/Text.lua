@@ -305,6 +305,7 @@ ns.L = setmetatable({
   UPGRADES_NONE_OWN = "Your gear is better than anything the guild can craft.",
   UPGRADES_NONE_YET = "Nothing better found yet.",
   MODEL_HINT = "Drag to rotate · wheel to zoom",
+  MODEL_LOADING = "Loading…",
   MODEL_WAIT_FEMALE = "The figure appears once you come across a female character.",
   MODEL_WAIT_MALE = "The figure appears once you come across a male character.",
   UPGRADE_EMPTY = "Slot empty",
