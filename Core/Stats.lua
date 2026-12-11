@@ -555,14 +555,18 @@ local function ValidValues(raw)
 end
 
 -- Checks a record from the addon channel; returns a clean StatRec or nil
-function Stats.Validate(raw)
+-- Refuse timestamps too far ahead because they would win every later merge.
+Stats.MAX_AHEAD = 300
+function Stats.Validate(raw, now)
   if type(raw) ~= "table" or type(raw.ts) ~= "number" then return nil end
+  if now and raw.ts > now + Stats.MAX_AHEAD then return nil end
   local values = ValidValues(raw.v)
   if not values then return nil end
   local rec = { ts = raw.ts, src = PRIORITY[raw.src] and raw.src or "relay", v = values, months = {} }
   if type(raw.m) == "table" then
     for month, snap in pairs(raw.m) do
-      if type(month) == "string" and month:match("^%d%d%d%d%-%d%d$") and type(snap) == "table" and type(snap.ts) == "number" then
+      if type(month) == "string" and month:match("^%d%d%d%d%-%d%d$") and type(snap) == "table"
+        and type(snap.ts) == "number" and not (now and snap.ts > now + Stats.MAX_AHEAD) then
         local snapValues = ValidValues(snap.v)
         if snapValues then rec.months[month] = { ts = snap.ts, v = snapValues } end
       end

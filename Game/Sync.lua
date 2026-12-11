@@ -723,7 +723,7 @@ local function OnStats(data, sender, broadcast)
   local guild = ns.GuildData()
   if not guild or type(data.m) ~= "string" then return end
   if not ns.Roster.IsMember(data.m) and #ns.Roster.Members() > 0 then return end
-  local record = ns.Stats.Validate(data.s)
+  local record = ns.Stats.Validate(data.s, ns.Now())
   if not record then return end
   if ns.Names.Same(sender, data.m) then
     record.src = "self"
