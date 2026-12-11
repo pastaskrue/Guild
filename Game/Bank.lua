@@ -112,7 +112,11 @@ function GameBank.Read()
   local settled = settledAt ~= nil and GetTime() >= settledAt
   local reading = { at = now, by = by, money = tonumber(ns.Try(G("GetGuildBankMoney"))), tabs = {}, logs = {} }
   reading.cost = tonumber(ns.Try(G("GetGuildBankTabCost")))
-  local mine = { at = now, gold = tonumber(ns.Try(G("GetGuildBankWithdrawMoney"))), tabs = {} }
+  local gold = ns.Try(G("GetGuildBankWithdrawMoney"))
+  gold = not ns.IsSecret(gold) and tonumber(gold) or nil
+  local leader = ns.Try(G("IsGuildLeader"))
+  if B.Unlimited(gold) or (not ns.IsSecret(leader) and leader == true) then gold = -1 end
+  local mine = { at = now, gold = gold, tabs = {} }
   reading.logs[B.MONEY] = B.Run(MoneyLog(now, by))
   local tabInfo, tabText = G("GetGuildBankTabInfo"), G("GetGuildBankText")
   for tab = 1, NumTabs() do

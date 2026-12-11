@@ -316,8 +316,9 @@ local function Chart(parent)
           local stem = true
           if y + 12 > height then
             stem = false
-            if top - bottom >= 22 and sx - 6 - textWidth >= 0 then
-              left, y = sx - 6 - textWidth, top - 17 -- in the corner the rise leaves free
+            if top - bottom >= 22 + row * 14 and sx - 6 - textWidth >= 0 then
+              -- Beside the rise, stagger nearby labels downward as the plot narrows above them.
+              left, y = sx - 6 - textWidth, top - 17 - row * 14
             else
               y = math.max(2, bottom - 22 - row * 14)
             end
@@ -818,7 +819,7 @@ local function Build(panel)
       for _, part in ipairs(self.AccessTabs) do part:SetShown(mine ~= nil and #tabItems > 0) end
       if mine then
         local gold = mine.gold
-        self.AccessGold:SetText(not gold and (GREY .. "?|r") or gold < 0 and L.BANK_UNLIMITED or Money(gold))
+        self.AccessGold:SetText(not gold and (GREY .. "?|r") or B.Unlimited(gold) and L.BANK_UNLIMITED or Money(gold))
       end
       self.AccessList:SetItems(mine and tabItems or {})
     end

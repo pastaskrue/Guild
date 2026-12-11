@@ -36,6 +36,13 @@ local LOG_OVERLAP = 6 * 3600
 -- money kinds by what they do to the bank's gold
 Bank.PLUS = { deposit = true, depositSummary = true, refundRename = true }
 Bank.MINUS = { withdraw = true, repair = true, withdrawForTab = true, buyRename = true }
+
+-- Forever can report an enormous positive sentinel for an unlimited daily withdrawal.
+local NO_LIMIT_FROM = 2 ^ 40
+function Bank.Unlimited(gold)
+  return type(gold) == "number" and (gold < 0 or gold >= NO_LIMIT_FROM)
+end
+
 -- kinds that leave the bank's gold as it is: a tab bought with the bank's gold logs the gold leaving
 -- as "withdrawForTab" and then the purchase itself as "buyTab" (the same amount, paid by the buyer)
 Bank.NEUTRAL = { buyTab = true }
