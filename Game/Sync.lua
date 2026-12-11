@@ -1,5 +1,5 @@
 -- Sharing member profiles and guild data on the guild addon channel. If a guildmate's profile is
--- missing, a private PULL requests just that player's own data, using the same wire format.
+-- missing, a private PULL requests that player's own data after they advertise on the guild channel.
 --   SUM  {d = {nameKey = newestTs}}            "this is what I know" (after login)
 --   PROF {m = name, p = {["171"] = ProfRec}}   records of one member
 --   SUM also carries s = {nameKey = statsTs}, STAT {m = name, s = StatRec} (Core/Stats.lua): statistics
@@ -71,10 +71,18 @@ local blacklistMessages = 0 -- BL messages seen on the channel
 local warnedNewer = false
 local ownTimer
 local MAX_OFFERS = 25
-local users = {}         -- nameKey -> { name, v = addon version or nil (Guild before 0.3), at }
+local users = {}         -- nameKey -> { name, v = addon version, at = server time, guildAt = session time }
 local profilesSeen, profileRequests, profileReplies = {}, {}, {}
+local PROFILE_PEER_LIFETIME = 330 -- A normal guild summary can arrive up to five minutes apart.
 local lastHello = -math.huge
 local activeGuild, started, guildSession = nil, false, 0
+
+local function ProfilePeer(member, now)
+  local peer = member and member.online and users[member.key]
+  if not peer or not peer.guildAt or now - peer.guildAt > PROFILE_PEER_LIFETIME then return end
+  local order = Proto.CompareVersions(peer.v, "2.0.2")
+  if peer.v == "dev" or (order and order >= 0) then return peer end
+end
 
 -- Only a broadcast since the request can cover it. A member who just logged in may have missed
 -- everything previously seen here, even when it has the same data timestamp.
@@ -154,7 +162,9 @@ local function Pump()
   local guildKey = ns.GuildKey()
   while queue[1] and allowance >= 1 do
     local message = queue[1]
-    if message.guild ~= guildKey or (message.target and not ns.Roster.IsMember(message.target)) then
+    local target = message.target and ns.Roster.Find(message.target)
+    if message.guild ~= guildKey or (message.target and not target)
+      or (message.kind == "PULL" and not ProfilePeer(target, now)) then
       message.broadcast.cancelled = true
       table.remove(queue, 1)
     else
@@ -809,11 +819,12 @@ end
 
 -- Guild users seen this session ---------------------------------------------------------------------
 
-local function MarkUser(name, version)
+local function MarkUser(name, version, onGuild)
   local key = ns.Names.Key(name)
   local known = users[key]
   local changed = not known or (version and known.v ~= version)
-  users[key] = { name = name, v = version or (known and known.v), at = ns.Now() }
+  users[key] = { name = name, v = version or (known and known.v), at = ns.Now(),
+    guildAt = onGuild and GetTime() or (known and known.guildAt) }
   if changed then ns.Fire("USERS") end
 end
 
@@ -874,13 +885,16 @@ local function AskForProfiles()
   local now, me = GetTime(), ns.Names.Key(ns.PlayerName())
   local asked = 0
   for _, member in ipairs(ns.Roster.Online()) do
+    local peer = member.key ~= me and ProfilePeer(member, now)
     local record = guild.members[member.key]
     local gear = type(guild.gear) == "table" and guild.gear[member.key]
     local stale = now - (profilesSeen[member.key] or -math.huge) >= 180
-    local nextRequest = profileRequests[member.key]
-    if member.key ~= me and (stale or not record or not record.stats or not gear)
-      and (not nextRequest or now >= nextRequest) then
-      profileRequests[member.key] = now + (nextRequest and 90 or 15)
+    local previous = profileRequests[member.key]
+    -- Roster presence alone cannot tell whether the recipient can receive addon whispers.
+    -- Require new guild traffic before trying again, even if a whisper's failure went unreported.
+    if peer and (stale or not record or not record.stats or not gear)
+      and (not previous or (now >= previous.nextAt and peer.guildAt > previous.guildAt)) then
+      profileRequests[member.key] = { nextAt = now + (previous and 90 or 15), guildAt = peer.guildAt }
       Send("PULL", {}, nil, ns.Names.ToServer(member.fullName))
       asked = asked + 1
       if asked == 4 then break end
@@ -925,7 +939,7 @@ function Sync.OnAddonMessage(prefix, text, channel, sender)
   end
   -- what the handlers fire while this is set redraws the open tab once a second, not per message (UI/Main.lua)
   Sync.receiving = true
-  ns.SafeCall(MarkUser, name, envelope.v)
+  ns.SafeCall(MarkUser, name, envelope.v, not direct and handler ~= nil)
   if envelope.t ~= "SUM" and envelope.t ~= "BANK" then Debug("received %s from %s", tostring(envelope.t), name) end
   if handler and ns.SafeCall(handler, envelope.d, name, not direct) then
     if ownProfile and envelope.t == "PROF" and type(envelope.d.p) == "table" and next(envelope.d.p) then
@@ -995,6 +1009,16 @@ end
 
 ns.On("ROSTER_SCAN", StartGuildSync)
 ns.On("GUILD", StartGuildSync)
+ns.On("ROSTER", function()
+  for key, user in pairs(users) do
+    if user.guildAt then
+      local member = ns.Roster.Find(key)
+      if not member or not member.online then
+        user.guildAt, profileRequests[key] = nil, nil
+      end
+    end
+  end
+end)
 
 function Sync.Start()
   started = true
