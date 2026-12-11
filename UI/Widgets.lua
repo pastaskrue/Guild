@@ -494,6 +494,12 @@ local function CloseMenu()
 end
 W.CloseMenu = CloseMenu
 
+function W.IsMenuOpen()
+  if menu and menu:IsShown() then return true end
+  local manager = Menu and ns.Try(Menu.GetManager)
+  return manager and ns.Try(manager.IsAnyMenuOpen, manager) == true or false
+end
+
 local function BuildMenu()
   catcher = ns.CreateFrame("Button", nil, UIParent)
   catcher:SetAllPoints(UIParent)

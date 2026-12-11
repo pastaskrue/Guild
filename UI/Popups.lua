@@ -3,6 +3,7 @@
 local _, ns = ...
 local W = ns.Widgets
 local UI = ns.UI
+local tip
 
 -- "84/150", or "laut Notiz" for professions only known from a guild note
 function UI.ProfLevel(prof)
@@ -135,6 +136,7 @@ end
 -- each naming the rank it leads to (one rank per click, see UI/Commands.lua). anchor defaults to the
 -- mouse position.
 function UI.MemberMenu(m, anchor)
+  if tip then tip:Hide() end
   local L, R = ns.L, ns.Roster
   local can = R.Can()
   local items = {
@@ -169,6 +171,7 @@ function UI.HookMemberMenu()
     if ns.GamepadUI() or not root or type(context) ~= "table" or ns.AnySecret(context.guid, context.name) then return end
     local m = ns.Roster.FindByGuid(context.guid) or ns.Roster.Find(context.name)
     if not m then return end
+    if tip then tip:Hide() end
     -- Blizzard's menu has no removal: the entry opens Guild's confirmation, whose button runs
     -- Blizzard's secure /gremove (UI/Commands.lua), so no member page has to be opened for it
     if ns.Roster.Can().remove and ns.Roster.Rights(m).remove then
@@ -209,7 +212,6 @@ end
 -- caller hides it with GameTooltip:Hide() (hooked below), as it did when it was the game's tooltip.
 local TIP_PAD, TIP_MIN, TIP_MAX = 12, 290, 460
 local MUTED, DIM, HEAD = { 0.60, 0.56, 0.47 }, { 0.47, 0.44, 0.37 }, { 1, 0.82, 0 }
-local tip
 
 -- The icon of each class's three talent trees in tab order, and of the feral druid's two forms
 local TREE_ICONS = {
@@ -454,6 +456,7 @@ local function Hex(c) return ("|cff%02x%02x%02x"):format(c[1] * 255, c[2] * 255,
 
 -- Tooltip for a roster member (owner frame given); hint replaces the default click hint
 function UI.MemberTooltip(owner, m, hint)
+  if W.IsMenuOpen() then return end
   local L, SEP = ns.L, ns.L.SEP
   -- the click on this member also picks them in Blizzard's list, for their notes (UI/Notes.lua)
   if UI.Notes then UI.Notes.HoverMember(owner, m, hint) end
