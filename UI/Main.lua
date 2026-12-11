@@ -58,9 +58,9 @@ local function Host()
 end
 UI.Host = Host
 
--- Blizzard's window under Guild's top left corner. Its size stays Blizzard's (814 x 426, always
--- smaller than Guild's minimum): it is one of Blizzard's managed panels, which lay out by width. By
--- coordinates, never anchored to Guild's frame (Guild is its child).
+-- Blizzard's managed panel keeps its own size and sits below Guild's top edge so its hidden close
+-- and minimize buttons stay covered. Use coordinates because Guild is a child of the host.
+local HOST_DROP = 8
 local function PlaceHost()
   local host = Host()
   if not (host and frame) or blizzardMode then return end
@@ -71,7 +71,7 @@ local function PlaceHost()
   if type(scale) == "number" and scale > 0 then left, top = left * scale, top * scale end
   placingHost = true
   host:ClearAllPoints()
-  host:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
+  host:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top - HOST_DROP)
   placingHost = false
   if UI.Notes and UI.Notes.Follow then UI.Notes.Follow() end -- Blizzard's member panel beside Guild
 end

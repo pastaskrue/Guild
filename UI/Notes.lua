@@ -214,6 +214,42 @@ function Notes.Rebuild()
   HearOnce()
 end
 
+-- While the member list is parked offscreen, keep the invisible chat over its normal area.
+-- Otherwise its anchor on the list stretches the chat and its clickable names outside Guild.
+local LIST_LEFT, LIST_BOTTOM = -165, 28 -- member list's bottom left relative to the host's bottom right
+local chatSaved
+local function PinChat(host, list)
+  local chat = Part(host, "Chat")
+  if not chat or chatSaved then return end
+  local points, onList = {}, false
+  for i = 1, chat:GetNumPoints() or 0 do
+    points[i] = { chat:GetPoint(i) }
+    if points[i][2] == list then onList = true end
+  end
+  if not onList then return end -- minimized chat is already anchored to the host
+  chatSaved = points
+  placing = true
+  chat:ClearAllPoints()
+  for _, point in ipairs(points) do
+    if point[2] == list then
+      chat:SetPoint(point[1], host, "BOTTOMRIGHT", LIST_LEFT + (point[4] or 0), LIST_BOTTOM + (point[5] or 0))
+    else
+      chat:SetPoint(unpack(point))
+    end
+  end
+  placing = false
+end
+
+local function UnpinChat()
+  local chat, points = Part(Host(), "Chat"), chatSaved
+  chatSaved = nil
+  if not (chat and points) then return end
+  placing = true
+  chat:ClearAllPoints()
+  for _, point in ipairs(points) do chat:SetPoint(unpack(point)) end
+  placing = false
+end
+
 local function ListRows(count)
   if count <= Notes.TALL_MAX then return count end
   return math.min(count, math.max(grown, Notes.SHORT_ROWS))
@@ -230,18 +266,32 @@ function SizeList()
   list:SetPoint("TOPLEFT", UIParent, "TOPRIGHT", AWAY_X, 0)
   list:SetSize(300, height)
   placing = false
+  PinChat(host, list)
   if not listHooked then
     listHooked = true
     -- Blizzard lays its list out again (view changes): back where Guild wants it
     local function Again()
-      if not placing and saved[list] then C_Timer.After(0, SizeList) end
+      if placing or not saved[list] then return end
+      C_Timer.After(0, function()
+        if saved[list] then SizeList() end -- the player may have switched to Blizzard's own view
+      end)
     end
     hooksecurefunc(list, "SetPoint", Again)
     hooksecurefunc(list, "SetSize", Again)
-    -- Blizzard's window closed: its list as it was
+    local chat = Part(host, "Chat")
+    if chat then
+      -- Blizzard resets the chat's anchors when maximizing or minimizing.
+      hooksecurefunc(chat, "SetPoint", function()
+        if placing then return end
+        chatSaved = nil
+        Again()
+      end)
+    end
+    -- Blizzard's window closed: restore its original list and chat anchors.
     host:HookScript("OnHide", function()
       grown, growing = 0, false
       Restore(list)
+      UnpinChat()
     end)
     -- (after Blizzard's handler: the roster update let through has marked the list for its rebuild)
     list:HookScript("OnEvent", function(_, event)
@@ -850,6 +900,7 @@ function Notes.Release()
   placing = true
   Restore(MemberList())
   placing = false
+  UnpinChat()
   waiting = false
   local list = MemberList()
   if list and list:IsShown() then SetDeaf(list, false) end -- Blizzard's own list hears everything again
