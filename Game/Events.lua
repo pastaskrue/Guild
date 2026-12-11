@@ -221,7 +221,7 @@ function GE.Open(item)
   return ok and result ~= false
 end
 
--- Whether the player may edit and delete the event (Blizzard's rule: its creator and ranks with the right)
+-- Whether the player may edit the event (its creator and ranks with the right).
 function GE.CanEdit(item)
   local C = Cal()
   if not (C and item and item.answerable ~= nil) or item.started then return false end
@@ -232,6 +232,17 @@ function GE.CanEdit(item)
   if not offset then return false end
   local can = ns.Try(C.ContextMenuEventCanEdit, offset, day, index)
   return can ~= nil and can ~= false
+end
+
+-- The calendar grants removal separately from editing, including to guild masters.
+function GE.CanRemove(item)
+  local C = Cal()
+  if not (C and item and item.answerable ~= nil) or BlizzardShown() then return false end
+  if not C.ContextMenuEventCanRemove then return GE.CanEdit(item) end
+  local offset, day, index = Place(item)
+  if not offset then return false end
+  local can = ns.Try(C.ContextMenuEventCanRemove, offset, day, index)
+  return not ns.IsSecret(can) and can == true
 end
 
 -- The statuses the calendar lets the player set for an invite of the opened event (Enum.CalendarStatus),
@@ -633,7 +644,7 @@ end
 -- Deletes an event of the list for everyone (inside the click that confirms it)
 function GE.Delete(item)
   local C = Cal()
-  if not (C and item and C.ContextMenuSelectEvent and C.ContextMenuEventRemove) or BlizzardShown() then return false end
+  if not (C and C.ContextMenuSelectEvent and C.ContextMenuEventRemove and GE.CanRemove(item)) then return false end
   local offset, day, index = Place(item)
   if not offset then return false end
   if not Call(C.ContextMenuSelectEvent, offset, day, index) then return false end

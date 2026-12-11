@@ -948,7 +948,7 @@ local function Build(panel)
         last = button
       end
     end
-    d.Delete:SetShown(canEdit)
+    d.Delete:SetShown(GE.CanRemove(item))
   end
 
   function view:Refresh(_, kind, key)
