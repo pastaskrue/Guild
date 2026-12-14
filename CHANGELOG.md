@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## Unreleased
 
+## [2.1.1] - 2026-12-14
+
+### Fixed
+
+- Prevent "No player named …" chat errors when a guildmate logs off during sync. Automatic profile sync and replies use the guild addon channel.
+
 ## [2.1.0] - 2026-12-11
 
 ### Added
