@@ -135,6 +135,12 @@ local HANDLERS = {
   GUILDBANK_UPDATE_MONEY = function() ns.GameBank.OnMoneyChanged() end,
   GUILDBANK_UPDATE_WITHDRAWMONEY = function() ns.GameBank.OnChanged() end,
   GUILDBANK_UPDATE_TEXT = function() ns.GameBank.OnChanged() end,
+  MAIL_SHOW = function() ns.GameEconomy.MailShow() end,
+  MAIL_CLOSED = function() ns.GameEconomy.MailClosed() end,
+  MAIL_SUCCESS = function(itemID) ns.GameEconomy.MailSuccess(itemID) end,
+  MAIL_FAILED = function() ns.GameEconomy.MailFailed() end,
+  MAIL_INBOX_UPDATE = function() ns.GameEconomy.InboxUpdated() end,
+  PLAYER_MONEY = function() ns.GameEconomy.MoneyChanged() end,
   CLUB_MESSAGE_ADDED = function(clubId, streamId)
     if not ns.Communities.OnMessageAdded(clubId, streamId) then ns.Fire("CHAT") end
   end,

@@ -4,6 +4,8 @@
 --   PROF {m = name, p = {["171"] = ProfRec}}   records of one member
 --   SUM also carries s = {nameKey = statsTs}, STAT {m = name, s = StatRec} (Core/Stats.lua): statistics
 --   of one member, own or read nearby; older Guild versions ignore both.
+--   SUM e = {nameKey = changedAt}, SALE {m = name, e = {ts, p}}: paid auction totals by profession.
+--   The seller's individual receipts stay on their computer.
 --   SUM also carries f = {ownerKey = ts}, FAM {m = owner, f = FamilyRec} (Core/Family.lua): the characters
 --   a Guild user has in the guild (main and twinks); sent only with settings.share, relayed like the rest.
 --   SUM also carries b = {at, ts, n} (Core/Bank.lua: newest reading, newest entry, entries), BANK {at, by,
@@ -61,6 +63,7 @@ local assembler = Proto.NewAssembler()
 local limiter = Proto.NewLimiter(30, 10)
 local seen = {}          -- nameKey -> newest ts seen on the channel (to skip duplicate offers)
 local seenStats = {}     -- same for statistics
+local seenSales = {}     -- same for profession sales
 local seenFamilies = {}  -- same for families
 local seenCooldowns = {} -- same for cooldowns
 local seenGear = {}      -- same for gear
@@ -314,12 +317,13 @@ end
 local SUMMARY_PARTS = 40          -- (well under what Pump starts and receivers take)
 local SUMMARY_ENTRIES = 600       -- entries a slice is planned with; a slice that turns out longer splits
 local SUMMARY_GAP = 2             -- seconds between slices
-local SUMMARY_MAPS = { "d", "s", "f", "c", "g", "k" }
+local SUMMARY_MAPS = { "d", "s", "f", "c", "g", "k", "e" }
 
 -- A burst of incoming summaries can reuse the same member digests for five seconds.
 local DIGESTS = {
   d = function(guild) return P.Digest(guild) end,
   s = function(guild) return ns.Stats.Digest(guild) end,
+  e = function(guild) return ns.Economy.Digest(guild) end,
   f = function(guild) return ns.Family.Digest(guild) end,
   c = function(guild) return ns.Cooldowns.Digest(guild.cooldowns, ns.Now()) end,
   g = function(guild) return ns.Gear.Digest(guild.gear, ns.Now()) end,
@@ -337,6 +341,7 @@ end
 
 ns.On("PROFS", function() digestCache.d, digestCache.c = nil, nil end)
 ns.On("STATS", function() digestCache.s = nil end)
+ns.On("SALES", function() digestCache.e = nil end)
 ns.On("FAMILY", function() digestCache.f = nil end)
 ns.On("GEAR", function() digestCache.g = nil end)
 ns.On("TALENTS", function() digestCache.k = nil end)
@@ -366,6 +371,7 @@ function Sync.SendSummary()
   local guildKey = ns.GuildKey()
   -- (b also when nothing of the bank is known yet: "I can take it", so someone offers it)
   local full = { d = P.Digest(guild), s = ns.Stats.Digest(guild), f = ns.Family.Digest(guild),
+    e = ns.Economy.Digest(guild),
     b = ns.Bank.Digest(guild.bank) or { at = 0, ts = 0, n = 0, tabs = {}, logs = {} }, j = ns.Tenure.Digest(guild.joined),
     c = ns.Cooldowns.Digest(guild.cooldowns, ns.Now()), g = ns.Gear.Digest(guild.gear, ns.Now()),
     k = ns.Talents.Digest(guild.talents, ns.Now()), x = ns.Blacklist.Digest(guild.blacklist) }
@@ -567,6 +573,21 @@ function Sync.ShareStats(key)
   SendStats(key)
 end
 
+local function SendSales(key, stillNeeded)
+  local guild = ns.GuildData()
+  local record = guild and guild.professionSales and guild.professionSales[key]
+  local member = record and ns.Roster.Find(key)
+  if not member or (IsOwnKey(key) and not ns.Settings().share) then return end
+  Send("SALE", { m = member.fullName, e = record }, nil, {
+    stillNeeded = stillNeeded,
+    onSent = function(sequence) RecordBroadcast(seenSales, key, record.ts, sequence) end,
+  })
+end
+
+function Sync.ShareSales(key)
+  SendSales(key)
+end
+
 -- Data of another member changed (their recipe book was opened through a link): share it
 function Sync.Share(key)
   SendMember(key)
@@ -703,9 +724,28 @@ local function OnSummary(data, sender)
     Debug("bank: no offer to %s (%s)", sender, not theirDigest and "their addon has no Bank tab"
       or not myBank and "I know nothing of the bank" or "they know as much")
   end
+  if type(data.e) == "table" then
+    Offer(Mine(Known(guild, "e")), data.e, seenSales, SendSales, 1)
+  end
   -- statistics the same way (an older Guild sends no s: then offer nothing, it can't use them)
   if type(data.s) ~= "table" then return end
   Offer(Mine(Known(guild, "s")), data.s, seenStats, SendStats, 1)
+end
+
+local function OnSales(data, _, broadcast)
+  local guild = ns.GuildData()
+  local member = guild and type(data.m) == "string" and ns.Roster.Find(data.m)
+  if not member then return end
+  local record = ns.Economy.Validate(data.e, ns.Now())
+  if not record then return end
+  local key = member.key
+  if broadcast then RecordBroadcast(seenSales, key, record.ts, broadcast) end
+  guild.professionSales = guild.professionSales or {}
+  local previous = guild.professionSales[key]
+  if not previous or record.ts > previous.ts then
+    guild.professionSales[key] = record
+    ns.Fire("SALES")
+  end
 end
 
 local function OnStats(data, sender, broadcast)
@@ -895,7 +935,8 @@ local function OnHello(data)
 end
 
 local PROFILE_HANDLERS = { PROF = OnProfessions, STAT = OnStats, FAM = OnFamily, CD = OnCooldowns, GEAR = OnGear }
-local GUILD_HANDLERS = { SUM = OnSummary, BANK = OnBank, JOIN = OnJoined, HI = OnHello, BL = OnBlacklist, EVR = OnClaim }
+local GUILD_HANDLERS = { SUM = OnSummary, BANK = OnBank, JOIN = OnJoined, HI = OnHello, BL = OnBlacklist, EVR = OnClaim,
+  SALE = OnSales }
 
 local function RefreshOwnProfile()
   ns.SafeCall(ns.TradeSkill.ScanSkills)
@@ -980,6 +1021,7 @@ local function StartGuildSync()
     assembler, blacklistWaiting, blacklistGuild, users = Proto.NewAssembler(), {}, nil, {}
     digestCache = {}
     seen, seenStats, seenFamilies, seenCooldowns, seenGear, seenTalents = {}, {}, {}, {}, {}, {}
+    seenSales = {}
     lastProfileReply = -math.huge
     ns.Fire("USERS")
   end

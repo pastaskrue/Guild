@@ -16,6 +16,7 @@ Core\Names.lua
 Core\Store.lua
 Core\Census.lua
 Core\Professions.lua
+Core\Economy.lua
 Core\Specs.lua
 Core\Cooldowns.lua
 Core\Search.lua
@@ -50,6 +51,7 @@ Game\TradeSkill.lua
 Game\Cooldowns.lua
 Game\Sync.lua
 Game\Bank.lua
+Game\Economy.lua
 Game\Prices.lua
 Game\Stats.lua
 Game\GearProbe.lua
@@ -75,6 +77,7 @@ UI\ChatTimeline.lua
 UI\TabChat.lua
 UI\TabMembers.lua
 UI\OverviewCensus.lua
+UI\EconomySales.lua
 UI\TabOverview.lua
 UI\TabProfessions.lua
 UI\TabInfo.lua

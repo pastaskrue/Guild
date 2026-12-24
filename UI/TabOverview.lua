@@ -263,8 +263,8 @@ local LAYOUTS = {
   general = Boxes({ "tiles", 0, 0, 12, 2 }, { "cards", 0, 2, 12, 3 },
     { "levels", 0, 5, 4, 4 }, { "online", 4, 5, 4, 4 }, { "month", 8, 5, 4, 4 },
     { "gear", 0, 9, 12, 5 }),
-  economy = Boxes({ "tiles", 0, 0, 12, 2 }, { "cards", 0, 2, 12, 3 }, { "income", 0, 5, 6, 3 },
-    { "spending", 6, 5, 6, 3 }, { "economy", 0, 8, 12, 4 }),
+  economy = Boxes({ "sales", 0, 0, 12, 7 }, { "tiles", 0, 7, 12, 2 }, { "cards", 0, 9, 12, 3 },
+    { "income", 0, 12, 6, 3 }, { "spending", 6, 12, 6, 3 }, { "economy", 0, 15, 12, 4 }),
   dungeons = Boxes({ "tiles", 0, 0, 12, 2 }, { "cards", 0, 2, 12, 2 }, { "dungeons", 0, 4, 12, 8 }),
   raids = Boxes({ "tiles", 0, 0, 12, 2 }, { "cards", 0, 2, 12, 2 }, { "dungeons", 0, 4, 12, 8 }),
   pvp = Boxes({ "tiles", 0, 0, 12, 2 }, { "cards", 0, 2, 12, 2 }, { "pvp", 0, 4, 12, 8 }),
@@ -751,6 +751,7 @@ local function Build(panel, leaderboard)
     grid:Add("income", view.Income)
     grid:Add("spending", view.Spending)
     grid:Add("economy", view.Economy)
+    view.Sales = UI.AddEconomySales(grid)
     grid:Add("dungeons", view.Dungeons)
     refreshCensus = UI.AddOverviewCensus(grid)
   end
@@ -1270,6 +1271,7 @@ local function Build(panel, leaderboard)
     self:RefreshTiles(entries, page)
     self:RefreshCards(entries, page)
     local placed = grid.placed
+    if placed.sales then self.Sales:Refresh() end
     if placed.levels then refreshCensus() end
     if placed.gear then
       self.Gear:Columns()

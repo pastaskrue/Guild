@@ -76,6 +76,19 @@ function Store.MergeGuild(db, fromKey, toKey)
   if type(from.lastSyncAt) == "number" and from.lastSyncAt > (tonumber(to.lastSyncAt) or 0) then
     to.lastSyncAt = from.lastSyncAt
   end
+  if type(from.professionSales) == "table" then
+    to.professionSales = to.professionSales or {}
+    for key, record in pairs(from.professionSales) do
+      local known = to.professionSales[key]
+      if not known or record.ts > known.ts then to.professionSales[key] = record end
+    end
+  end
+  if type(from.saleLedgers) == "table" then
+    to.saleLedgers = to.saleLedgers or {}
+    for key, ledger in pairs(from.saleLedgers) do
+      if not to.saleLedgers[key] then to.saleLedgers[key] = ledger end
+    end
+  end
   for key, member in pairs(from.members) do
     local target = to.members[key]
     if type(target) ~= "table" then
