@@ -154,16 +154,21 @@ local HANDLERS = {
   CLUB_STREAM_ADDED = function() ns.Communities.Changed() end,
   CLUB_STREAM_REMOVED = function() ns.Communities.Changed() end,
   CLUB_STREAM_UPDATED = function() ns.Communities.Changed() end,
-  CLUB_MEMBER_ADDED = function() ns.Communities.Changed() end,
-  CLUB_MEMBER_REMOVED = function() ns.Communities.Changed() end,
-  CLUB_MEMBER_UPDATED = function() ns.Communities.Changed() end,
-  CLUB_MEMBER_PRESENCE_UPDATED = function() ns.Communities.Changed() end,
+  CLUB_STREAM_SUBSCRIBED = function(clubId, streamId)
+    ns.Chat.OnSubscribed(clubId, streamId)
+    ns.Communities.OnSubscribed(clubId, streamId)
+  end,
+  CLUB_MEMBERS_UPDATED = function(clubId) ns.Communities.MembersChanged(clubId) end,
+  CLUB_MEMBER_ADDED = function(clubId) ns.Communities.MembersChanged(clubId) end,
+  CLUB_MEMBER_REMOVED = function(clubId) ns.Communities.MembersChanged(clubId) end,
+  CLUB_MEMBER_UPDATED = function(clubId) ns.Communities.MembersChanged(clubId) end,
+  CLUB_MEMBER_PRESENCE_UPDATED = function(clubId) ns.Communities.MembersChanged(clubId) end,
   CLUB_INVITATIONS_RECEIVED_FOR_SELF = function() ns.Communities.Changed() end,
   CLUB_INVITATION_ADDED_FOR_SELF = function() ns.Communities.Changed() end,
   CLUB_INVITATION_REMOVED_FOR_SELF = function() ns.Communities.Changed() end,
   CLUB_MESSAGE_HISTORY_RECEIVED = function(clubId, streamId)
     ns.Chat.OnHistoryReceived(clubId, streamId)
-    ns.Fire("CHAT")
+    if not ns.Communities.OnHistoryReceived(clubId, streamId) then ns.Fire("CHAT") end
   end,
   -- the guild's calendar events (Game/Events.lua)
   CALENDAR_UPDATE_GUILD_EVENTS = function() ns.GameEvents.OnGuildEvents() end,

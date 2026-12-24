@@ -2,7 +2,7 @@
 -- communities view: list, channels (streams), members and chat. All of it comes from C_Club, the
 -- same source as Blizzard's window; the chat lines go through ns.Chat's club stream reader. Counts
 -- unread lines per community in this session (lines that came in while it was not shown). Fires ns
--- "COMMUNITY" (list, channels, members) and "CHAT" with kind "community" (new lines).
+-- "COMMUNITY" (list and channels, or "members" for a member update) and "CHAT" with kind "community".
 local _, ns = ...
 
 local Communities = {}
@@ -12,6 +12,7 @@ local GUILD_TYPE = 2 -- Enum.ClubType.Guild
 local PRESENCE = { online = 1, mobile = 2, offline = 3, away = 4, busy = 5 } -- Enum.ClubMemberPresence
 
 local focused  -- { clubId, streamId } while the view shows a channel
+local membersOf -- club whose member updates the view needs
 local unread = {} -- clubId -> lines that came in while it was not shown
 local viewed = {} -- clubId -> true once Guild showed it in this session
 
@@ -213,21 +214,48 @@ function Communities.LoadOlder(clubId, streamId)
   return asked
 end
 
+-- Member data needs its own request, even while the channel list is loading.
+local function FocusMembers(clubId)
+  if membersOf == clubId then return end
+  if membersOf then
+    ns.Try(C_Club.UnfocusMembers, membersOf)
+    ns.Try(C_Club.ClearClubPresenceSubscription)
+  end
+  membersOf = clubId
+  if clubId then
+    ns.Try(C_Club.FocusMembers, clubId)
+    ns.Try(C_Club.SetClubPresenceSubscription, clubId)
+  end
+end
+
+function Communities.MembersReady(clubId)
+  if ns.IsSecret(clubId) or not clubId or not C_Club or ns.ChatLockdown() then return true end
+  local ready = ns.Try(C_Club.AreMembersReady, clubId)
+  return ns.IsSecret(ready) or ready ~= false
+end
+
+local function LoadFirstPage(clubId, streamId)
+  if #Communities.History(clubId, streamId) < 50 then Communities.LoadOlder(clubId, streamId) end
+end
+
 -- Focus a channel while the view shows it (the server then sends history and updates); nil unfocuses
 function Communities.Focus(clubId, streamId)
-  if not (C_Club and C_Club.FocusStream) then return end
+  if not (C_Club and C_Club.FocusStream) or ns.AnySecret(clubId, streamId) then return end
   if focused and (focused[1] ~= clubId or focused[2] ~= streamId) then
     ns.Try(C_Club.UnfocusStream, focused[1], focused[2])
-    if focused[1] ~= clubId then ns.Try(C_Club.ClearClubPresenceSubscription) end
     focused = nil
   end
+  FocusMembers(clubId)
   if clubId then unread[clubId], viewed[clubId] = nil, true end
   if not clubId or not streamId or focused then return end
-  -- the members' online state only arrives for the community subscribed to (as Blizzard's window does)
-  ns.Try(C_Club.SetClubPresenceSubscription, clubId)
   focused = ns.Try(C_Club.FocusStream, clubId, streamId) and { clubId, streamId } or nil
-  -- only a few lines cached: fetch a first page right away
-  if #Communities.History(clubId, streamId) < 50 then Communities.LoadOlder(clubId, streamId) end
+  if focused then LoadFirstPage(clubId, streamId) end
+end
+
+function Communities.OnSubscribed(clubId, streamId)
+  if ns.AnySecret(clubId, streamId) or not focused or focused[1] ~= clubId or focused[2] ~= streamId then return end
+  LoadFirstPage(clubId, streamId)
+  ns.Fire("CHAT", "community", clubId, streamId)
 end
 
 function Communities.Focused()
@@ -363,6 +391,26 @@ end
 
 function Communities.Changed()
   ns.Fire("COMMUNITY")
+end
+
+-- Refresh the shown channel as soon as its history arrives.
+function Communities.OnHistoryReceived(clubId, streamId)
+  local guildClub = ns.Try(C_Club and C_Club.GetGuildClubId)
+  if ns.AnySecret(clubId, streamId, guildClub) or not clubId or clubId == guildClub then return false end
+  if focused and focused[1] == clubId and focused[2] == streamId then
+    ns.Fire("CHAT", "community", clubId, streamId)
+  end
+  return true
+end
+
+local membersTimer
+function Communities.MembersChanged(clubId)
+  if ns.IsSecret(clubId) or not membersOf or clubId ~= membersOf or membersTimer then return end
+  membersTimer = true
+  C_Timer.After(0.5, function()
+    membersTimer = nil
+    if membersOf then ns.Fire("COMMUNITY", "members") end
+  end)
 end
 
 function Communities.Unread(clubId)

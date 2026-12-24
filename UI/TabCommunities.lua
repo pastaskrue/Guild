@@ -427,13 +427,18 @@ local function Build(panel)
   end
 
   function view:RenderMembers()
-    local members = (selectedClub and not selectedInvite) and ns.Communities.Members(selectedClub) or {}
+    local shown = selectedClub and not selectedInvite
+    local members = shown and ns.Communities.Members(selectedClub) or {}
     local online = 0
     for _, m in ipairs(members) do
       if m.online then online = online + 1 end
     end
-    self.Count:SetText(selectedClub and not selectedInvite and L.ONLINE_COUNT:format(online, #members) or "")
-    local canInvite = selectedClub ~= nil and not selectedInvite and ns.Communities.CanInvite(selectedClub)
+    if shown and #members == 0 and not ns.Communities.MembersReady(selectedClub) then
+      self.Count:SetText(L.MODEL_LOADING)
+    else
+      self.Count:SetText(shown and L.ONLINE_COUNT:format(online, #members) or "")
+    end
+    local canInvite = shown and ns.Communities.CanInvite(selectedClub) or false
     self.InviteSend:SetShown(canInvite)
     self.Members:SetItems(members)
   end
@@ -479,9 +484,13 @@ local function Build(panel)
     self:RenderMembers()
   end
 
-  function view:Refresh(event, kind, clubId)
+  function view:Refresh(event, kind, clubId, streamId)
     if event == "CHAT" then
-      if kind == "community" and clubId == selectedClub then self:RenderChat() end
+      if kind == "community" and clubId == selectedClub and streamId == selectedStream then self:RenderChat() end
+      return
+    end
+    if event == "COMMUNITY" and kind == "members" then
+      self:RenderMembers()
       return
     end
     self:Render()

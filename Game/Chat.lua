@@ -191,13 +191,19 @@ local function NothingOlder(key, mark)
   return last ~= nil and last.mark == mark and not Pending(key) and ns.Now() - last.ts < ASKED_KEEP
 end
 
+-- Until the client subscribes, a request can fail and leave the stream looking empty.
+local function AwaitingSubscription(clubId, streamId)
+  local subscribed = ns.Try(C_Club.IsSubscribedToStream, clubId, streamId)
+  return not ns.IsSecret(subscribed) and subscribed == false
+end
+
 -- The same for any club stream (communities)
 function Chat.StreamState(clubId, streamId)
   if not clubId or not streamId or ns.ChatLockdown() or ns.AnySecret(clubId, streamId) or not C_Club or not C_Club.GetMessageRanges then
     return nil
   end
   local key = StreamKey(clubId, streamId)
-  if Pending(key) then return "loading" end
+  if Pending(key) or AwaitingSubscription(clubId, streamId) then return "loading" end
   local oldest, mark = OldestMark(clubId, streamId)
   if oldest and ns.Try(C_Club.IsBeginningOfStream, clubId, streamId, oldest) then return "start" end
   if NothingOlder(key, mark) then return "start" end
@@ -219,6 +225,7 @@ end
 -- The same for any club stream (communities)
 function Chat.StreamLoadOlder(clubId, streamId)
   if not clubId or not streamId or ns.ChatLockdown() or ns.AnySecret(clubId, streamId) or not C_Club or not C_Club.RequestMoreMessagesBefore then return false end
+  if AwaitingSubscription(clubId, streamId) then return false end
   local key = StreamKey(clubId, streamId)
   local oldest, mark = OldestMark(clubId, streamId)
   if oldest and ns.Try(C_Club.IsBeginningOfStream, clubId, streamId, oldest) then return false end
@@ -228,6 +235,13 @@ function Chat.StreamLoadOlder(clubId, streamId)
   asked[key] = { mark = mark, ts = ns.Now() }
   ns.Try(C_Club.RequestMoreMessagesBefore, clubId, streamId, oldest, oldest and CLUB_MORE or CLUB_LINES)
   return true
+end
+
+function Chat.OnSubscribed(clubId, streamId)
+  if ns.AnySecret(clubId, streamId) or not focused or focused[1] ~= clubId or focused[2] ~= streamId then return end
+  local kind = focused.kind or "guild"
+  if #Chat.History(kind, Chat.WINDOW) < Chat.WINDOW then Chat.LoadOlder(kind) end
+  ns.Fire("CHAT", kind)
 end
 
 -- What the history of a stream looks like to Guild (/guildpanel communitydebug)
