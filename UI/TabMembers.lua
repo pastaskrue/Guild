@@ -406,6 +406,21 @@ local function Build(panel)
   view.Summary:SetJustifyH("RIGHT")
   view.Summary:SetWordWrap(false)
 
+  -- The filter labels change width with their counts. Keep the summary clear of the last one.
+  function view:FitSummary()
+    if not self.summary then return end
+    self.Summary:SetShown(not self.managing)
+    if self.managing then return end
+    local last = (self.FoldCheck.Label:IsShown() and self.FoldCheck.Label)
+      or (self.viewOfficer and self.NoOfficerNoteCheck.Label) or self.NoNoteCheck.Label
+    local right, lastRight = self.Summary:GetRight(), last:GetRight()
+    local room = right and lastRight and right - lastRight - 8 or math.huge
+    self.Summary:SetText(self.summary)
+    if (self.Summary:GetStringWidth() or 0) > room then self.Summary:SetText(self.shortSummary) end
+    self.Summary:SetShown((self.Summary:GetStringWidth() or 0) <= room)
+  end
+  bar:HookScript("OnSizeChanged", function() view:FitSummary() end)
+
   -- behaviour ----------------------------------------------------------------------------------
   function view:SetFilterValue(key, value)
     self.filter[key] = value
@@ -649,22 +664,15 @@ local function Build(panel)
     if self.filter.scoreBucket then summary = L["SCORE_" .. self.filter.scoreBucket] .. ns.L.SEP .. summary end
     if self.filter.ilvl then summary = L.ILVL .. " " .. self.filter.ilvl .. ns.L.SEP .. summary end
     if self.filter.raidKill then summary = RaidTitle(self.filter.raidKill) .. ns.L.SEP .. summary end
-    self.Summary:SetText(summary)
-    self.Summary:SetShown(not self.managing)
+    self.summary, self.shortSummary = summary, #kept .. " / " .. #members
     self:RefreshManage(ns.Roster.Can())
-    -- at a narrow window a long language fills the row with the filters: then only the numbers
-    local last = (self.FoldCheck.Label:IsShown() and self.FoldCheck.Label)
-      or (self.viewOfficer and self.NoOfficerNoteCheck.Label) or self.NoNoteCheck.Label
-    local right, lastRight = self.Summary:GetRight(), last:GetRight()
-    if right and lastRight and right - (self.Summary:GetStringWidth() or 0) < lastRight + 8 then
-      self.Summary:SetText(#kept .. " / " .. #members)
-    end
     self.NoNoteCheck.Label:SetText(L.NO_NOTE .. " |cffffd100" .. noNote .. "|r")
     self.NoOfficerNoteCheck.Label:SetText(L.NO_OFFICER_NOTE .. " |cffffd100" .. noOfficerNote .. "|r")
     Label(self.RankButton, L.FILTER_RANK, (self.filter.rankIndex and rankNames[self.filter.rankIndex])
       or Hidden(self.ranks, self.filter.notRank, function(rank) return rank.index, rank.name end))
     Label(self.ClassButton, L.FILTER_CLASS, (self.filter.classFile and ClassLabel(self.filter.classFile))
       or Hidden(CLASSES, self.filter.notClass, function(classFile) return classFile, ClassLabel(classFile) end))
+    self:FitSummary()
     for key, button in pairs(self.Headers) do
       local text = L["COL_" .. key:upper()]
       if key == self.sort then text = text .. (self.desc and " v" or " ^") end
