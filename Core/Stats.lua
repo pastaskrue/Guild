@@ -78,7 +78,8 @@ Stats.CATALOG = {
 -- Five-player dungeons of Forever by minimum level (as on raidy.app), then the raids; stats = their end
 -- boss statistics (Dalaran and the Scarlet Monastery have two). For new dungeons whose final boss
 -- has no game statistic, encounter = the final boss's DungeonEncounter ID and boss = its name.
--- Their own counters use IDs above Blizzard's and below GEAR_BASE, like DAYS.
+-- An encounter alongside stats supplements a game statistic that does not count reliably (Stockade).
+-- The addon counters use IDs above Blizzard's and below GEAR_BASE, like DAYS.
 -- icon = the game's dungeon picture
 -- Interface\LFGFrame\LFGIcon-<icon>; art = an icon of Interface\Icons in its place (the new Forever
 -- dungeons have no picture, older clients may lack one). new = added by WoW Forever.
@@ -86,8 +87,6 @@ Stats.CATALOG = {
 -- Bazzalan (Ragefire Chasm, 15027). For the Alliance `alliance` adds those statistics to the Hall of
 -- Thanes, and Ragefire Chasm (`allianceLost`) stays in the list without a statistic. A Blizzard bug:
 -- once fixed (Alliance kills show up in Durgen Dirgehammer, 63573), drop both fields.
--- uncounted = Blizzard does not count this dungeon yet (the Stockade: neither Bazil Thredd nor
--- "dungeons entered" go up); grey with a note until a member has a kill in it.
 Stats.ALL_DUNGEONS = {
   { key = "thanes", new = true, min = 13, max = 18, stats = { 63573 }, alliance = { 15027 }, art = "INV_Hammer_09" },
   { key = "ragefire", allianceLost = true, min = 13, max = 18, stats = { 15027 }, icon = "RagefireChasm", art = "Spell_Fire_Incinerate" },
@@ -97,7 +96,7 @@ Stats.ALL_DUNGEONS = {
   { key = "shadowfang", min = 22, max = 30, stats = { 1092 }, icon = "ShadowfangKeep", art = "Spell_Shadow_SummonFelHunter" },
   { key = "excavation", new = true, min = 24, max = 29, encounter = 3482, boss = "Relic Guardian", art = "Trade_Archaeology" },
   { key = "blackfathom", min = 24, max = 32, stats = { 6137 }, icon = "BlackfathomDeeps", art = "Spell_Frost_SummonWaterElemental" },
-  { key = "stockade", uncounted = true, min = 24, max = 32, stats = { 15029 }, icon = "StormwindStockades", art = "INV_Misc_Key_04" },
+  { key = "stockade", min = 24, max = 32, stats = { 15029 }, encounter = 2760, icon = "StormwindStockades", art = "INV_Misc_Key_04" },
   { key = "dalaran", new = true, min = 28, max = 33, stats = { 63572, 63589 }, art = "Spell_Holy_MagicalSentry" },
   { key = "gnomeregan", min = 29, max = 38, stats = { 6140 }, icon = "Gnomeregan", art = "INV_Gizmo_02" },
   { key = "kraul", min = 29, max = 38, stats = { 6139 }, icon = "RazorfenKraul", art = "INV_Misc_Root_01" },
@@ -124,12 +123,17 @@ Stats.ALL_DUNGEONS = {
 }
 -- This ID also marks snapshots that include the encounter counters, even when they were all zero.
 local ENCOUNTER_BASE = 9801000
-local encounterStats = {}
+local encounterStats, localBossStats, fallbackBossStats = {}, {}, {}
 for _, dungeon in ipairs(Stats.ALL_DUNGEONS) do
   if dungeon.encounter then
     local id = ENCOUNTER_BASE + dungeon.encounter
-    dungeon.stats = { id }
+    if dungeon.stats then
+      fallbackBossStats[dungeon.stats[1]] = id
+    else
+      dungeon.stats = { id }
+    end
     encounterStats[dungeon.encounter] = id
+    localBossStats[id] = true
   end
 end
 for _, category in ipairs(Stats.CATALOG) do
@@ -284,8 +288,7 @@ function Stats.Wanted()
     for _, category in ipairs(Stats.CATALOG) do
       if not category.isLocal then
         for _, id in ipairs(category.stats) do
-          local dungeon = category.bosses and Stats.DungeonOf(id)
-          if not (dungeon and dungeon.encounter) then wanted[id] = true end
+          if not localBossStats[id] then wanted[id] = true end
         end
       end
     end
@@ -298,6 +301,14 @@ function Stats.Bosses()
     if category.bosses then return category.stats end
   end
   return {}
+end
+
+function Stats.HasNewNativeBossKill(before, after)
+  if not after then return false end
+  for _, id in ipairs(Stats.Bosses()) do
+    if not localBossStats[id] and (after[id] or 0) > (before and before[id] or 0) then return true end
+  end
+  return false
 end
 
 -- Own equipment: { [GEAR id] = value } (average item level times ten, count of items per quality,
@@ -646,12 +657,31 @@ local function Sum(values, ids)
   return sum
 end
 
+local EMPTY_VALUES = {}
+
+-- A defeat can appear in both sources. Compare the increase within each source before taking
+-- the higher count, so prior native kills do not mask new addon kills in a monthly view.
+local function BossKills(values, id, baseline)
+  local kills = (values[id] or 0) - (baseline[id] or 0)
+  local fallback = fallbackBossStats[id]
+  if fallback then
+    kills = math.max(kills, (values[fallback] or 0) - (baseline[fallback] or 0))
+  end
+  return math.max(0, kills)
+end
+
+local function SumBossKills(values, ids, baseline)
+  local total = 0
+  for _, id in ipairs(ids) do total = total + BossKills(values, id, baseline) end
+  return total
+end
+
 local function CountClears(values, kind, baseline)
   local count = 0
   for _, instance in ipairs(Stats.DUNGEONS) do
     if kind == "dungeons" or (instance.raid == true) == (kind == "raidClears") then
       for _, stat in ipairs(instance.stats) do
-        if (values[stat] or 0) > (baseline[stat] or 0) then
+        if BossKills(values, stat, baseline) > 0 then
           count = count + 1
           break
         end
@@ -661,21 +691,30 @@ local function CountClears(values, kind, baseline)
   return count
 end
 
-local EMPTY_VALUES = {}
+local function BossValue(values, id, baseline)
+  if fallbackBossStats[id] then return BossKills(values, id, baseline) end
+  if id == "bosses" then return SumBossKills(values, Stats.Bosses(), baseline) end
+  if id == "raidBosses" or id == "dungeonBosses" then
+    local total = 0
+    for _, dungeon in ipairs(Stats.DUNGEONS) do
+      if (dungeon.raid == true) == (id == "raidBosses") then
+        total = total + SumBossKills(values, dungeon.stats, baseline)
+      end
+    end
+    return total
+  end
+  return CountClears(values, id, baseline)
+end
+
+local function IsBossValue(id)
+  return fallbackBossStats[id] or id == "bosses" or id == "dungeonBosses" or id == "raidBosses"
+    or id == "dungeons" or id == "dungeonClears" or id == "raidClears"
+end
+
 local function StatValue(values, id)
   if not values then return nil end
-  if id == "bosses" then return Sum(values, Stats.Bosses()) end
-  if id == "raidBosses" or id == "dungeonBosses" then
-    local sum = 0
-    for _, dungeon in ipairs(Stats.DUNGEONS) do
-      if (dungeon.raid and true or false) == (id == "raidBosses") then sum = sum + Sum(values, dungeon.stats) end
-    end
-    return sum
-  end
+  if IsBossValue(id) then return BossValue(values, id, EMPTY_VALUES) end
   if id == "spent" then return Sum(values, Stats.SPENDING) end
-  if id == "dungeons" or id == "dungeonClears" or id == "raidClears" then
-    return CountClears(values, id, EMPTY_VALUES)
-  end
   if type(id) == "number" and id > Stats.GEAR_BASE then return values[id] end -- unknown, not 0
   return values[id] or 0
 end
@@ -690,13 +729,13 @@ function Stats.Value(rec, id, period, now, date)
   if period == "all" or not period then return StatValue(rec.v, id), nil end
   local months = rec.months or {}
   local this = Stats.MonthKey(now, date)
-  if id == "dungeonClears" or id == "raidClears" then
+  if IsBossValue(id) then
     local first = period == "month" and this or Stats.PreviousMonth(this)
     local snap = months[first]
     local baseline = first == Stats.LAUNCH_MONTH and EMPTY_VALUES or (snap and snap.v)
     local ending = period == "month" and rec.v or (months[this] and months[this].v)
     if not baseline or not ending then return nil end
-    return CountClears(ending, id, baseline), snap and snap.ts
+    return BossValue(ending, id, baseline), snap and snap.ts
   end
   if period == "month" then
     local current = StatValue(rec.v, id)

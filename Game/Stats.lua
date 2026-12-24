@@ -1,6 +1,6 @@
 -- Reads statistics from the game for Overview and Leaderboard (data model in Core/Stats.lua).
 -- Own character: Forever's Statistics API (GetStatisticsCategoryList / GetCategoryNumAchievements /
--- GetStatistic(category, index)), after login and every 10 minutes.
+-- GetStatistic(category, index)), after login, after boss kills and every 10 minutes.
 -- Other guild members: Blizzard's achievement comparison (SetAchievementComparisonUnit + the event
 -- INSPECT_ACHIEVEMENT_READY + GetComparisonStatistic(id)). Only for the TARGET: on Forever that works
 -- (verified twice), while asking for "party2" got no answer and asking for party/mouseover units was
@@ -34,6 +34,7 @@ local lastRequest = 0
 local tried = {}       -- nameKey -> GetTime() of the last request this session
 local ownGuild, lastOwnSend
 local ownStatsPending = false
+local encounterRefreshPending, encounterRefreshScheduled
 local lateGear         -- { request, values, untilTime }: inspect answered, member gone; read on the next hover
 local lastJob          -- the inspect stored last: its PvP rank may come after it (INSPECT_HONOR_UPDATE)
 local noGear = {}      -- nameKey -> true: last read this session came without equipment
@@ -183,7 +184,7 @@ function GameStats.UpdateOwnIfOlder(seconds)
   GameStats.UpdateOwn()
 end
 
-function GameStats.UpdateOwn()
+function GameStats.UpdateOwn(afterEncounter)
   local guild = ns.GuildData()
   if not guild then return end
   lastOwnRead = GetTime()
@@ -209,30 +210,64 @@ function GameStats.UpdateOwn()
   end
   local key = ns.Names.Key(player)
   if changed then Fire(key) end
-  -- Advertise the first reading this session. Keep changes pending until the send interval allows them.
-  if ownStatsPending and ns.Settings().share and (not lastOwnSend or GetTime() - lastOwnSend >= OWN_INTERVAL - 5) then
+  -- Share a confirmed native boss kill promptly. Other changes wait for the usual send interval.
+  local bossKill = (afterEncounter or encounterRefreshPending) and S.HasNewNativeBossKill(before, current)
+  if ownStatsPending and ns.Settings().share and (bossKill or not lastOwnSend or GetTime() - lastOwnSend >= OWN_INTERVAL - 5) then
     lastOwnSend = GetTime()
     ownStatsPending = false
     ns.Sync.ShareStats(key)
   end
 end
 
--- New Forever dungeons without a Blizzard statistic are counted from completed encounter events.
 local lastEncounter = {}
-function GameStats.OnEncounterEnd(encounterID, _, _, _, success)
-  if ns.AnySecret(encounterID, success) or success ~= 1 then return end
-  local id = S.EncounterStat(encounterID)
-  if not id then return end
+
+local function RefreshAfterEncounter()
+  if not encounterRefreshPending or encounterRefreshScheduled or InCombatLockdown() then return end
+  encounterRefreshPending = false
+  ns.SafeCall(GameStats.UpdateOwn, true)
+end
+
+function GameStats.OnCombatEnd()
+  RefreshAfterEncounter()
+end
+
+local function ScheduleEncounterRefresh()
+  encounterRefreshPending = true
+  if encounterRefreshScheduled then return end
+  encounterRefreshScheduled = true
+  -- Blizzard's statistics can arrive after the victory event. Wait before reading them, and
+  -- reuse the same refresh when both victory events arrive or multiple bosses fall together.
+  C_Timer.After(3, function()
+    encounterRefreshScheduled = false
+    RefreshAfterEncounter()
+  end)
+end
+
+local function RecordEncounter(guild, id)
   local now = GetTime()
   if lastEncounter[id] and now - lastEncounter[id] < 10 then return end
-  local guild = ns.GuildData()
-  if not guild then return end
   lastEncounter[id] = now
   local player = ns.PlayerName()
   local key = ns.Names.Key(player)
   S.RecordEncounter(ns.Store.Member(guild, player), id, ns.Now(), GameDate)
   Fire(key)
   ns.Sync.ShareStats(key)
+end
+
+-- BOSS_KILL and a successful ENCOUNTER_END can both describe the same kill.
+function GameStats.OnBossKill(encounterID)
+  if ns.IsSecret(encounterID) or type(encounterID) ~= "number" or encounterID <= 0 then return end
+  local guild = ns.GuildData()
+  if not guild then return end
+  local id = S.EncounterStat(encounterID)
+  if id then RecordEncounter(guild, id) end
+  local _, instanceType = IsInInstance()
+  if instanceType == "party" or instanceType == "raid" then ScheduleEncounterRefresh() end
+end
+
+function GameStats.OnEncounterEnd(encounterID, _, _, _, success)
+  if ns.IsSecret(success) or success ~= 1 then return end
+  GameStats.OnBossKill(encounterID)
 end
 
 -- PLAYER_EQUIPMENT_CHANGED: read again a few seconds later (changing a whole set is one reading)
