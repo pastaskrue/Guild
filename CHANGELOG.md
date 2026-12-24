@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## Unreleased
 
+## [2.2.0] - 2026-12-24
+
+### Added
+
+- **Overview → Economy** records paid Auction House sales when you collect the gold. Assign receipts to professions to share proceeds by member and profession. Enter material costs for profit totals.
+- **Overview → Dungeons** tracks future Stockade clears when Bazil Thredd is defeated.
+
+### Fixed
+
+- Use both boss victory events without double-counting a clear. Refresh Blizzard's dungeon and raid statistics after kills so guild totals update sooner.
+- Load community members when a community opens, wait for the channel subscription before requesting chat history, and update the member list without redrawing the whole tab.
+- Keep the Members summary clear of the filters when the window is resized.
+- Show weighted stat gains for craftable Armory upgrades, including upgrades with a lower item level.
+
 ## [2.1.1] - 2026-12-14
 
 ### Fixed
