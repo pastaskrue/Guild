@@ -857,10 +857,11 @@ local function Build()
     tip:SetOwner(self, "ANCHOR_RIGHT")
     tip:SetHyperlink("item:" .. itemID)
     local text = ns.Upgrades.DiffText(row.diff, ns.GameGear.StatName)
-    if text then
+    if text or row.percent then
       tip:AddLine(" ")
       tip:AddLine(L.UPGRADE_COMPARE, W.GOLD[1], W.GOLD[2], W.GOLD[3])
-      tip:AddLine(text, 1, 1, 1, true)
+      if row.percent then tip:AddLine(L.UPGRADE_SCORE:format(row.percent), 0.3, 0.9, 0.3, true) end
+      if text then tip:AddLine(text, 1, 1, 1, true) end
     end
     tip:Show()
     local m = page.member
@@ -1704,14 +1705,14 @@ local function Build()
         local color = QUALITY[row.quality or 1] or QUALITY[1]
         local info, gone = ns.GameGear.ItemInfo(row.itemID)
         if not info and not gone then self.waiting = true end
-        line.itemID, line.diff, line.worn = row.itemID, row.diff, worn[row.slot]
+        line.itemID, line.diff, line.worn, line.percent = row.itemID, row.diff, worn[row.slot], row.percent
         line.Icon:SetTexture(ItemIcon(row.itemID) or "Interface\\Icons\\INV_Misc_QuestionMark")
         line.Icon:Show()
         line.Border:SetColorTexture(color[1], color[2], color[3], 1)
         local have = row.have or 0
-        -- the item level difference stays the big number; a better piece may also be of a lower level
         local levels = row.offer - have
-        line.Gain:SetText(levels > 0 and ("+" .. levels) or levels < 0 and ("−" .. -levels) or "±0")
+        line.Gain:SetText(row.percent and L.UPGRADE_PERCENT:format(row.percent)
+          or levels > 0 and ("+" .. levels) or L.UPGRADE_BETTER)
         line.GainSub:SetText(have > 0 and L.UPGRADE_GAIN:format(tostring(have), row.offer) or L.UPGRADE_EMPTY)
         local gainW = math.ceil(math.max(TextWidth(line.Gain), TextWidth(line.GainSub)))
         local x0 = UPGRADE_ICON + 8
@@ -1721,7 +1722,7 @@ local function Build()
         MakerLine(line, row, x0, width)
         line:Show()
       else
-        line.itemID, line.diff, line.worn = nil, nil, nil
+        line.itemID, line.diff, line.worn, line.percent = nil, nil, nil, nil
         line:Hide()
       end
     end
