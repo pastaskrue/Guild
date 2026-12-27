@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## Unreleased
 
+## [2.3.0] - 2026-12-27
+
 ### Added
 
 - **Overview → Fun stats** shows guild totals and rankings for fishing, critters, emotes, and unusual deaths.
