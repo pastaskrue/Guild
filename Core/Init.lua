@@ -57,10 +57,8 @@ local HANDLERS = {
     C_Timer.After(ns.GameGear.WARM_DELAY, function() ns.SafeCall(ns.GameGear.WarmUp) end)
   end,
   PLAYER_ENTERING_WORLD = function() ns.Creator.HookTooltip() end,
-  PLAYER_LOGOUT = function()
-    ns.Chat.OnLogout(ns.Settings(), ns.Now())
-    ns.GameStats.UpdateOwn()
-  end,
+  -- Avoid character reads while the client is shutting down.
+  PLAYER_LOGOUT = function() ns.Chat.OnLogout(ns.Settings(), ns.Now()) end,
   PLAYER_LEVEL_UP = function(level) ns.GameDing.OnLevelUp(level) end,
   GET_ITEM_INFO_RECEIVED = function(itemID, success) ns.GameGear.OnItemInfo(itemID, success, "GET_ITEM_INFO_RECEIVED") end,
   -- the answer to C_Item.RequestLoadItemDataByID: it fires no GET_ITEM_INFO_RECEIVED

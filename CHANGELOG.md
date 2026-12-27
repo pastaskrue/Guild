@@ -14,6 +14,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 - Removed profession sale tracking from **Overview → Economy**.
 
+### Fixed
+
+- Skip the character statistics scan during logout to avoid a reported client crash.
+
 ## [2.2.0] - 2026-12-24
 
 ### Added
