@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## Unreleased
 
+### Added
+
+- **Overview → Fun stats** shows guild totals and rankings for fishing, critters, emotes, and unusual deaths.
+
 ### Removed
 
 - Removed profession sale tracking from **Overview → Economy**.

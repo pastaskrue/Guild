@@ -248,7 +248,7 @@ local function ShortDate(ts)
 end
 
 local PAGES = {}
-local OVERVIEW_PAGES = { "general", "economy", "dungeons", "raids" }
+local OVERVIEW_PAGES = { "general", "economy", "dungeons", "raids", "fun" }
 for _, page in ipairs(S.PAGES) do PAGES[page.key] = page end
 
 local MAX_TILES, MAX_CARDS = 7, 8
@@ -267,6 +267,7 @@ local LAYOUTS = {
     { "spending", 6, 5, 6, 3 }, { "economy", 0, 8, 12, 4 }),
   dungeons = Boxes({ "tiles", 0, 0, 12, 2 }, { "cards", 0, 2, 12, 2 }, { "dungeons", 0, 4, 12, 8 }),
   raids = Boxes({ "tiles", 0, 0, 12, 2 }, { "cards", 0, 2, 12, 2 }, { "dungeons", 0, 4, 12, 8 }),
+  fun = Boxes({ "tiles", 0, 0, 12, 2 }, { "cards", 0, 2, 12, 4 }),
   pvp = Boxes({ "tiles", 0, 0, 12, 2 }, { "cards", 0, 2, 12, 2 }, { "pvp", 0, 4, 12, 8 }),
 }
 

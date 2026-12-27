@@ -67,6 +67,7 @@ Stats.CATALOG = {
   { id = 14807, stats = { 932 } },                                    -- dungeons entered
   { id = 14821, bosses = true, stats = {} },                          -- end boss kills (Stats.DUNGEONS)
   { id = 145, stats = { 347, 346, 345, 922, 923, 344 } },             -- consumables
+  { id = "fishing", label = "PROF_FISHING", stats = { 1518, 1456 } }, -- fish caught, fish and other things caught
   { id = 191, stats = { 1044, 1043, 339, 338, 342 } },                -- gear: need, greed, mounts, pets, epics
   { id = "gear", label = "FAME_GEAR", isLocal = true,
     stats = { Stats.GEAR.ILVL, Stats.GEAR.EPIC, Stats.GEAR.RARE, Stats.GEAR.UNCOMMON } },
@@ -269,6 +270,16 @@ Stats.PAGES = {
   { key = "raids", headline = { "raidBosses", "raidClears" }, raids = true, titles = {
     { stat = "raidClears", key = "RAIDER", icon = "INV_Misc_Head_Dragon_01" },
     { stat = "raidBosses", key = "RAID_BOSSES", icon = "Ability_Warrior_DecisiveStrike" },
+  } },
+  { key = "fun", headline = { 1518, 108, 1042, 1047 }, titles = {
+    { stat = 1518, key = "ANGLER", icon = "INV_Misc_Fish_50" },
+    { stat = 108, key = "CRITTERS", icon = "INV_Misc_MonsterClaw_04" },
+    { stat = 1042, key = "HUGS", icon = "Spell_Holy_Heal" },
+    { stat = 1047, key = "FACEPALMS", icon = "INV_Gauntlets_05" },
+    { stat = 1456, key = "CATCHES", icon = "Trade_Fishing" },
+    { stat = 1067, key = "VIOLIN", icon = "INV_Misc_Horn_01" },
+    { stat = 114, key = "FALLS", icon = "Spell_Magic_FeatherFall" },
+    { stat = 594, key = "HOGGER", icon = "INV_Misc_MonsterClaw_04" },
   } },
   -- honorable kills, duels won and lost, battlegrounds played. No killing blows (1487): they count
   -- creatures too, tens of thousands against a hundred honorable kills.
