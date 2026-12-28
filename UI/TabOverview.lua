@@ -267,7 +267,7 @@ local LAYOUTS = {
     { "spending", 6, 5, 6, 3 }, { "economy", 0, 8, 12, 4 }),
   dungeons = Boxes({ "tiles", 0, 0, 12, 2 }, { "cards", 0, 2, 12, 2 }, { "dungeons", 0, 4, 12, 8 }),
   raids = Boxes({ "tiles", 0, 0, 12, 2 }, { "cards", 0, 2, 12, 2 }, { "dungeons", 0, 4, 12, 8 }),
-  fun = Boxes({ "tiles", 0, 0, 12, 2 }, { "cards", 0, 2, 12, 4 }),
+  fun = Boxes({ "tiles", 0, 0, 12, 2 }, { "cards", 0, 2, 12, 10 }),
   pvp = Boxes({ "tiles", 0, 0, 12, 2 }, { "cards", 0, 2, 12, 2 }, { "pvp", 0, 4, 12, 8 }),
 }
 
@@ -361,7 +361,7 @@ local function Build(panel, leaderboard)
   end
 
   view.Cards = {}
-  for i = 1, MAX_CARDS do
+  local function NewCard()
     local card = W.Box(cardsBox)
     card.Icon = card:CreateTexture(nil, "ARTWORK")
     card.Icon:SetSize(36, 36)
@@ -381,7 +381,7 @@ local function Build(panel, leaderboard)
     card.Value:SetWordWrap(false)
     card:EnableMouse(true)
     card:SetScript("OnMouseUp", function(self) if self.stat then view:ShowDetail(self.stat) end end)
-    view.Cards[i] = card
+    return card
   end
 
   -- a member table filling the rest of a page: the columns share the width by weight, the age column
@@ -874,9 +874,8 @@ local function Build(panel, leaderboard)
     end
   end
 
-  -- The title cards in as many rows as their box has room for (a card is 34 to 60 pixels tall, four in
-  -- a row where they fit); those the box has no room for are left out
-  local CARD_MIN, CARD_MAX, CARD_WIDTH = 34, 60, 150
+  -- Four cards across where they fit. Fun stats gives its eight rows more vertical space.
+  local CARD_WIDTH = 150
   function view:LayoutCards()
     local width, height = cardsBox:GetWidth() or 0, cardsBox:GetHeight() or 0
     local cards = {}
@@ -885,13 +884,15 @@ local function Build(panel, leaderboard)
     end
     if width < 50 or #cards == 0 then return end
     local gap = W.GAP
-    local rowsFit = math.max(1, math.floor((height + gap) / (CARD_MIN + gap)))
+    local minimum, maximum = 34, 60
+    if self.page == "fun" then minimum, maximum = 42, 80 end
+    local rowsFit = math.max(1, math.floor((height + gap) / (minimum + gap)))
     local most = math.max(1, math.floor((width + gap) / (CARD_WIDTH + gap)))
     local perRow = math.max(1, math.min(most, math.max(math.min(#cards, 4), math.ceil(#cards / rowsFit))))
     local shown = math.min(#cards, perRow * rowsFit)
     local rows = math.ceil(shown / perRow)
     local cardWidth = (width - gap * (perRow - 1)) / perRow
-    local cardHeight = math.max(CARD_MIN, math.min(CARD_MAX, (height - gap * (rows - 1)) / rows))
+    local cardHeight = math.max(minimum, math.min(maximum, (height - gap * (rows - 1)) / rows))
     for i, card in ipairs(cards) do
       card:SetShown(i <= shown)
       card:ClearAllPoints()
@@ -968,29 +969,29 @@ local function Build(panel, leaderboard)
   end
 
   function view:RefreshCards(entries, page)
-    local index = 0
-    for _, fame in ipairs(page.titles) do
-      if index < #self.Cards then
-        -- Keep fixed title cards visible even when no guild member holds the title yet.
-        local top = Ranking(entries, fame.stat, fame.current and "all" or self.period)[1]
-        local held = top and top.value > 0
-        index = index + 1
-        local card = self.Cards[index]
-        card.stat = fame.stat
-        card.Icon:SetTexture(Icon(fame.icon))
-        card.Icon:SetDesaturated(not held)
-        card.Title:SetText(L["FAME_TITLE_" .. fame.key])
-        if held then
-          card.Name:SetText(W.ClassName(top.name, top.classFile))
-          card.Value:SetText(Format(fame.stat, top.value) .. ns.L.SEP .. StatName(fame.stat))
-        else
-          card.Name:SetText("|cff8d836e" .. L.FAME_TITLE_OPEN .. "|r")
-          card.Value:SetText(StatName(fame.stat))
-        end
-        card:Show()
+    local titleCount = #page.titles
+    local count = page.extraTitles and titleCount + #page.extraTitles or math.min(MAX_CARDS, titleCount)
+    local now, date = ns.Now(), ns.GameStats.Date
+    for index = 1, count do
+      local fame = page.titles[index] or page.extraTitles[index - titleCount]
+      local top, value = S.Leader(entries, fame.stat, fame.current and "all" or self.period, now, date)
+      local held = top and value > 0
+      local card = self.Cards[index] or NewCard()
+      self.Cards[index] = card
+      card.stat = fame.stat
+      card.Icon:SetTexture(Icon(fame.icon))
+      card.Icon:SetDesaturated(not held)
+      card.Title:SetText(L["FAME_TITLE_" .. fame.key])
+      if held then
+        card.Name:SetText(W.ClassName(top.name, top.classFile))
+        card.Value:SetText(Format(fame.stat, value) .. ns.L.SEP .. StatName(fame.stat))
+      else
+        card.Name:SetText("|cff8d836e" .. L.FAME_TITLE_OPEN .. "|r")
+        card.Value:SetText(StatName(fame.stat))
       end
+      card:Show()
     end
-    for i = index + 1, #self.Cards do
+    for i = count + 1, #self.Cards do
       self.Cards[i].stat = nil
       self.Cards[i]:Hide()
     end

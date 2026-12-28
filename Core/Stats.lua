@@ -60,18 +60,19 @@ end
 -- Categories (Blizzard statistic category IDs) and the statistics Guild tracks, in display order.
 -- isLocal = read by Guild itself, never asked from the game; label = locale key for the name.
 Stats.CATALOG = {
+  { id = "character", label = "FAME_CATEGORY_CHARACTER", stats = { 64222, 1149 } },
   { id = 128, stats = { 107, 1487, 108 } },                           -- victories: creatures, killing blows, critters
-  { id = 122, stats = { 60, 594, 112, 114, 115, 113, 321, 918 } },    -- deaths: total, Hogger, drowning, falls, fire, fatigue, instances, 5-man
+  { id = 122, stats = { 60, 594, 112, 114, 115, 113, 321, 918, 796 } },    -- deaths and priest resurrections
   { id = 133, stats = { 98, 94 } },                                   -- quests: completed, abandoned
   { id = 140, stats = { 328, 333, 326, 919, 921, 334, 1146, 1148, 1150, 1147, 329, 330, 331, 332 } }, -- wealth
   { id = 14807, stats = { 932 } },                                    -- dungeons entered
   { id = 14821, bosses = true, stats = {} },                          -- end boss kills (Stats.DUNGEONS)
-  { id = 145, stats = { 347, 346, 345, 922, 923, 344 } },             -- consumables
+  { id = 145, stats = { 347, 346, 345, 922, 923, 344, 812, 811 } },             -- consumables
   { id = "fishing", label = "PROF_FISHING", stats = { 1518, 1456 } }, -- fish caught, fish and other things caught
   { id = 191, stats = { 1044, 1043, 339, 338, 342 } },                -- gear: need, greed, mounts, pets, epics
   { id = "gear", label = "FAME_GEAR", isLocal = true,
     stats = { Stats.GEAR.ILVL, Stats.GEAR.EPIC, Stats.GEAR.RARE, Stats.GEAR.UNCOMMON } },
-  { id = 134, stats = { 349, 353 } },                                 -- travel: flight paths, hearthstone
+  { id = 134, stats = { 349, 353, 350, 2277 } },                      -- travel: flights, hearthstone, mage portals, summons
   { id = 131, stats = { 1042, 1066, 1045, 1065, 1047, 1067 } },       -- social emotes
   { id = 21, stats = { 588, 381, 319, 320, 839, 1501 } },             -- PvP: honorable kills (all, world), duels, battlegrounds, deaths by players
 }
@@ -280,6 +281,32 @@ Stats.PAGES = {
     { stat = 1067, key = "VIOLIN", icon = "INV_Misc_Horn_01" },
     { stat = 114, key = "FALLS", icon = "Spell_Magic_FeatherFall" },
     { stat = 594, key = "HOGGER", icon = "INV_Misc_MonsterClaw_04" },
+  }, extraTitles = {
+    -- These cards are only shown on this page. The titles above also appear on character pages.
+    { stat = 1066, key = "LAUGHS", icon = "Spell_Holy_HolySmite" },
+    { stat = 1065, key = "WAVES", icon = "INV_Gauntlets_05" },
+    { stat = 1045, key = "CHEERS", icon = "Ability_Warrior_BattleShout" },
+    { stat = 64222, key = "CAMPING", icon = "Spell_Fire_Fire" },
+    { stat = 112, key = "DROWNED", icon = "Spell_Shadow_DemonBreath" },
+    { stat = 115, key = "LAVA", icon = "Spell_Fire_LavaSpawn" },
+    { stat = 113, key = "FATIGUE", icon = "Spell_Frost_SummonWaterElemental" },
+    { stat = 796, key = "PRIEST_REZ", icon = "Spell_Holy_Resurrection" },
+    { stat = 347, key = "FOOD", icon = "INV_Misc_Food_14" },
+    { stat = 346, key = "DRINKS", icon = "INV_Drink_09" },
+    { stat = 345, key = "HEALTH_POTIONS", icon = "INV_Potion_54" },
+    { stat = 922, key = "MANA_POTIONS", icon = "INV_Potion_76" },
+    { stat = 812, key = "HEALTHSTONES", icon = "INV_Stone_04" },
+    { stat = 344, key = "BANDAGES", icon = "INV_Misc_Bandage_12" },
+    { stat = 923, key = "ELIXIRS", icon = "INV_Potion_53" },
+    { stat = 811, key = "FLASKS", icon = "INV_Potion_41" },
+    { stat = 349, key = "TRAVEL", icon = "Ability_Hunter_EagleEye" },
+    { stat = 353, key = "HEARTH", icon = "INV_Misc_Rune_01" },
+    { stat = 350, key = "PORTALS", icon = "Spell_Arcane_PortalStormWind" },
+    { stat = 2277, key = "SUMMONS", icon = "Spell_Shadow_Twilight" },
+    { stat = 94, key = "QUESTS_ABANDONED", icon = "INV_Scroll_03" },
+    { stat = 1044, key = "NEED", icon = "INV_Misc_Gem_Pearl_04" },
+    { stat = 1043, key = "GREED", icon = "INV_Misc_Coin_02" },
+    { stat = 1149, key = "TALENT_RESPECS", icon = "INV_Misc_Book_09" },
   } },
   -- honorable kills, duels won and lost, battlegrounds played. No killing blows (1487): they count
   -- creatures too, tens of thousands against a hundred honorable kills.
@@ -786,22 +813,24 @@ function Stats.Ranking(entries, id, period, now, date)
   return list
 end
 
--- The title of every member's first first place (the title cards in the order of
--- Stats.PAGES): { [key] = title key }; a first place needs a value above 0. The same as walking each
--- card's ranking (the higher value, then the name, comes first), but with one pass over the entries per
--- card and no lists sorted: worked out once for the guild, not by building every card's ranking for the
--- first member without a title (measured in game 2026-11-13: 8 ms for that member).
+-- Pick the same leader as Ranking without allocating or sorting rows for the other members.
+function Stats.Leader(entries, id, period, now, date)
+  local top, best
+  for _, entry in ipairs(entries) do
+    local value = Stats.Value(entry.rec, id, period, now, date)
+    if value and (not top or value > best or (value == best and entry.name < top.name)) then
+      top, best = entry, value
+    end
+  end
+  return top, best
+end
+
+-- The first title each member leads, in page order. A guild title requires a value above zero.
 function Stats.FirstTitles(entries, now, date)
   local titles = {}
   for _, fame in ipairs(Stats.PAGES) do
     for _, title in ipairs(fame.titles or {}) do
-      local top, best
-      for _, entry in ipairs(entries) do
-        local value = Stats.Value(entry.rec, title.stat, "all", now, date)
-        if value and (not top or value > best or (value == best and entry.name < top.name)) then
-          top, best = entry, value
-        end
-      end
+      local top, best = Stats.Leader(entries, title.stat, "all", now, date)
       if top and best > 0 and not titles[top.key] then titles[top.key] = title.key end
     end
   end
