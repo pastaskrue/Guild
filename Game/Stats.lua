@@ -220,6 +220,25 @@ function GameStats.UpdateOwn(afterEncounter)
 end
 
 local lastEncounter = {}
+local lootAttempt
+
+local function InLootDungeon(encounterID)
+  local lootMap = S.EncounterLootMap(encounterID)
+  if not lootMap then return false end
+  local _, kind, _, _, _, _, _, mapID = ns.Try(rawget(_G, "GetInstanceInfo"))
+  return not ns.AnySecret(kind, mapID) and kind == "party" and mapID == lootMap
+end
+
+function GameStats.OnEnteringWorld()
+  lootAttempt = nil
+end
+
+function GameStats.OnEncounterStart(encounterID)
+  lootAttempt = nil
+  if not ns.IsSecret(encounterID) and InLootDungeon(encounterID) then
+    lootAttempt = { id = encounterID }
+  end
+end
 
 local function RefreshAfterEncounter()
   if not encounterRefreshPending or encounterRefreshScheduled or InCombatLockdown() then return end
@@ -260,14 +279,30 @@ function GameStats.OnBossKill(encounterID)
   local guild = ns.GuildData()
   if not guild then return end
   local id = S.EncounterStat(encounterID)
-  if id then RecordEncounter(guild, id) end
+  local matchingAttempt = lootAttempt and lootAttempt.id == encounterID and InLootDungeon(encounterID)
+  if id and not (matchingAttempt and lootAttempt.credited) then
+    RecordEncounter(guild, id)
+    if matchingAttempt then lootAttempt.credited = true end
+  end
   local _, instanceType = IsInInstance()
   if instanceType == "party" or instanceType == "raid" then ScheduleEncounterRefresh() end
 end
 
 function GameStats.OnEncounterEnd(encounterID, _, _, _, success)
-  if ns.IsSecret(success) or success ~= 1 then return end
-  GameStats.OnBossKill(encounterID)
+  -- A hidden result leaves the observed attempt available for a matching loot confirmation.
+  if ns.AnySecret(encounterID, success) then return end
+  if success == 1 then
+    GameStats.OnBossKill(encounterID)
+  elseif (success == 0 or success == false) and lootAttempt and lootAttempt.id == encounterID then
+    lootAttempt = nil
+  end
+end
+
+-- This event names the defeated encounter, not just an item. Require our matching start so loot
+-- from an earlier run cannot supply a clear. A receipt and a victory share the same attempt.
+function GameStats.OnEncounterLoot(encounterID)
+  if ns.IsSecret(encounterID) or not lootAttempt or lootAttempt.id ~= encounterID or lootAttempt.credited then return end
+  if InLootDungeon(encounterID) then GameStats.OnBossKill(encounterID) end
 end
 
 -- PLAYER_EQUIPMENT_CHANGED: read again a few seconds later (changing a whole set is one reading)

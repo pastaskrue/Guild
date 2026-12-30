@@ -56,7 +56,10 @@ local HANDLERS = {
     -- items, stats and the index of the guild upgrades in before the character page is opened
     C_Timer.After(ns.GameGear.WARM_DELAY, function() ns.SafeCall(ns.GameGear.WarmUp) end)
   end,
-  PLAYER_ENTERING_WORLD = function() ns.Creator.HookTooltip() end,
+  PLAYER_ENTERING_WORLD = function()
+    ns.GameStats.OnEnteringWorld()
+    ns.Creator.HookTooltip()
+  end,
   -- Avoid character reads while the client is shutting down.
   PLAYER_LOGOUT = function() ns.Chat.OnLogout(ns.Settings(), ns.Now()) end,
   PLAYER_LEVEL_UP = function(level) ns.GameDing.OnLevelUp(level) end,
@@ -81,7 +84,9 @@ local HANDLERS = {
     ns.GameBlacklist.OnUnit("mouseover", "seen")
   end,
   INSPECT_ACHIEVEMENT_READY = function(guid) ns.GameStats.OnComparisonReady(guid) end,
+  ENCOUNTER_START = function(encounterID) ns.GameStats.OnEncounterStart(encounterID) end,
   ENCOUNTER_END = function(...) ns.GameStats.OnEncounterEnd(...) end,
+  ENCOUNTER_LOOT_RECEIVED = function(encounterID) ns.GameStats.OnEncounterLoot(encounterID) end,
   BOSS_KILL = function(encounterID) ns.GameStats.OnBossKill(encounterID) end,
   PLAYER_REGEN_ENABLED = function() ns.GameStats.OnCombatEnd() end,
   INSPECT_READY = function(guid) ns.GameStats.OnInspectReady(guid) end,

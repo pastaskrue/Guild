@@ -80,25 +80,27 @@ Stats.CATALOG = {
 -- Five-player dungeons of Forever by minimum level (as on raidy.app), then the raids; stats = their end
 -- boss statistics (Dalaran and the Scarlet Monastery have two). For new dungeons whose final boss
 -- has no game statistic, encounter = the final boss's DungeonEncounter ID and boss = its name.
--- An encounter alongside stats supplements a game statistic that does not count reliably (Stockade).
+-- An encounter alongside stats provides a fallback when a game statistic is missing or unreliable.
 -- The addon counters use IDs above Blizzard's and below GEAR_BASE, like DAYS.
 -- icon = the game's dungeon picture
 -- Interface\LFGFrame\LFGIcon-<icon>; art = an icon of Interface\Icons in its place (the new Forever
 -- dungeons have no picture, older clients may lack one). new = added by WoW Forever.
 -- Faction (Stats.SetFaction): Blizzard counts an Alliance character's Hall of Thanes end boss as
 -- Bazzalan (Ragefire Chasm, 15027). For the Alliance `alliance` adds those statistics to the Hall of
--- Thanes, and Ragefire Chasm (`allianceLost`) stays in the list without a statistic. A Blizzard bug:
--- once fixed (Alliance kills show up in Durgen Dirgehammer, 63573), drop both fields.
+-- Thanes, while Ragefire Chasm uses its separate addon counter. Earlier Ragefire clears cannot
+-- be distinguished from Hall of Thanes. If Blizzard corrects the attribution, drop both fields.
 Stats.ALL_DUNGEONS = {
   { key = "thanes", new = true, min = 13, max = 18, stats = { 63573 }, alliance = { 15027 }, art = "INV_Hammer_09" },
-  { key = "ragefire", allianceLost = true, min = 13, max = 18, stats = { 15027 }, icon = "RagefireChasm", art = "Spell_Fire_Incinerate" },
+  { key = "ragefire", allianceEncounterBoss = "Bazzalan", min = 13, max = 18, stats = { 15027 }, encounter = 2735,
+    lootMapID = 389, icon = "RagefireChasm", art = "Spell_Fire_Incinerate" },
   { key = "lordaeron", new = true, min = 15, max = 20, stats = { 63571 }, art = "INV_Misc_Bone_HumanSkull_01" },
   { key = "wailing", min = 17, max = 24, stats = { 15028 }, icon = "WailingCaverns", art = "Spell_Nature_NullifyPoison" },
   { key = "deadmines", min = 17, max = 26, stats = { 63570 }, icon = "Deadmines", art = "INV_Pick_02" },
   { key = "shadowfang", min = 22, max = 30, stats = { 1092 }, icon = "ShadowfangKeep", art = "Spell_Shadow_SummonFelHunter" },
   { key = "excavation", new = true, min = 24, max = 29, encounter = 3482, boss = "Relic Guardian", art = "Trade_Archaeology" },
   { key = "blackfathom", min = 24, max = 32, stats = { 6137 }, icon = "BlackfathomDeeps", art = "Spell_Frost_SummonWaterElemental" },
-  { key = "stockade", min = 24, max = 32, stats = { 15029 }, encounter = 2760, icon = "StormwindStockades", art = "INV_Misc_Key_04" },
+  { key = "stockade", min = 24, max = 32, stats = { 15029 }, encounter = 2760,
+    lootMapID = 34, icon = "StormwindStockades", art = "INV_Misc_Key_04" },
   { key = "dalaran", new = true, min = 28, max = 33, stats = { 63572, 63589 }, art = "Spell_Holy_MagicalSentry" },
   { key = "gnomeregan", min = 29, max = 38, stats = { 6140 }, icon = "Gnomeregan", art = "INV_Gizmo_02" },
   { key = "kraul", min = 29, max = 38, stats = { 6139 }, icon = "RazorfenKraul", art = "INV_Misc_Root_01" },
@@ -125,39 +127,27 @@ Stats.ALL_DUNGEONS = {
 }
 -- This ID also marks snapshots that include the encounter counters, even when they were all zero.
 local ENCOUNTER_BASE = 9801000
-local encounterStats, localBossStats, fallbackBossStats = {}, {}, {}
+local encounterStats, localBossStats, lootMaps = {}, {}, {}
 for _, dungeon in ipairs(Stats.ALL_DUNGEONS) do
   if dungeon.encounter then
     local id = ENCOUNTER_BASE + dungeon.encounter
-    if dungeon.stats then
-      fallbackBossStats[dungeon.stats[1]] = id
-    else
-      dungeon.stats = { id }
-    end
+    if not dungeon.stats then dungeon.stats = { id } end
     encounterStats[dungeon.encounter] = id
     localBossStats[id] = true
-  end
-end
-for _, category in ipairs(Stats.CATALOG) do
-  if category.bosses then
-    for _, dungeon in ipairs(Stats.ALL_DUNGEONS) do
-      for _, id in ipairs(dungeon.stats) do category.stats[#category.stats + 1] = id end
-    end
+    lootMaps[dungeon.encounter] = dungeon.lootMapID
   end
 end
 
--- The dungeons as the player's faction ("Alliance", "Horde", nil = both) sees them: Stats.DUNGEONS.
--- An entry with statistics added for the faction has merged = true and nameStat = its own statistic
--- (the name), its stats start with the added ones (the ranking of a click); one whose statistic
--- counts elsewhere has lost = true, no stats and nameStat for the name.
-local dungeonOf, faction = {}, false
+-- Faction-specific dungeon list and the statistics that go into the rankings.
+-- nameStat preserves the game's dungeon name when a different statistic supplies its count.
+local dungeonOf, fallbackBossStats, faction = {}, {}, false
 function Stats.SetFaction(new)
   if new == faction then return end
   faction = new
   local list = {}
   for _, def in ipairs(Stats.ALL_DUNGEONS) do
     local alliance = faction == "Alliance"
-    if alliance and (def.alliance or def.allianceLost) then
+    if alliance and (def.alliance or def.allianceEncounterBoss) then
       local copy = {}
       for k, v in pairs(def) do copy[k] = v end
       copy.stats, copy.nameStat = {}, def.stats[1]
@@ -166,16 +156,25 @@ function Stats.SetFaction(new)
         for _, id in ipairs(def.alliance) do copy.stats[#copy.stats + 1] = id end
         for _, id in ipairs(def.stats) do copy.stats[#copy.stats + 1] = id end
       else
-        copy.lost = true
+        copy.stats[1] = encounterStats[def.encounter]
+        copy.boss = def.allianceEncounterBoss
       end
       def = copy
     end
     list[#list + 1] = def
   end
   Stats.DUNGEONS = list
-  dungeonOf = {}
+  dungeonOf, fallbackBossStats = {}, {}
+  local bosses = {}
   for _, dungeon in ipairs(list) do
-    for _, id in ipairs(dungeon.stats) do dungeonOf[id] = dungeon end
+    for _, id in ipairs(dungeon.stats) do
+      dungeonOf[id] = dungeon
+      bosses[#bosses + 1] = id
+      if not localBossStats[id] then fallbackBossStats[id] = encounterStats[dungeon.encounter] end
+    end
+  end
+  for _, category in ipairs(Stats.CATALOG) do
+    if category.bosses then category.stats = bosses end
   end
 end
 Stats.SetFaction(nil)
@@ -214,6 +213,11 @@ end
 
 function Stats.EncounterStat(encounterID)
   return encounterStats[encounterID]
+end
+
+-- If configured, encounter loot can confirm a started attempt in this specific instance.
+function Stats.EncounterLootMap(encounterID)
+  return lootMaps[encounterID]
 end
 
 -- money = the game shows the value as gold/silver/copper; tenths = stored times ten

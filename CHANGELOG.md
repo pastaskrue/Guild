@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## Unreleased
 
+### Fixed
+
+- Track Ragefire Chasm clears from Bazzalan and improve the final-boss fallback for Stormwind Stockade.
+
 ## [2.4.0] - 2026-12-28
 
 ### Changed
