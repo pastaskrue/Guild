@@ -1,0 +1,170 @@
+-- Briefings distilled from the linked WoWF Guides tutorials.
+local _, ns = ...
+local base = "https://wowfguides.com/hyjal-summit/"
+
+ns.Guides.RegisterRaid({
+  key = "hyjal",
+  name = "Hyjal Summit",
+  bosses = {
+    {
+      key = "bandalar",
+      name = "Bandalar",
+      url = base .. "bandalar/",
+      warnings = {
+        "Tank Bandalar facing away on the east side. Everyone else stacks at his back.",
+        "Off-tank gathers Force of Nature treants in the stack. Cleave them down without spreading.",
+        "Dispel Entangling Roots from Heaven's Wrath targets first. Marked players get 10 yd from the raid and each other.",
+        "Heal melee through Thorns Aura. Only the tank takes the Wild Slash cone.",
+      },
+    },
+    {
+      key = "ancientofdecay",
+      name = "Ancient of Decay",
+      url = base .. "ancientofdecay/",
+      warnings = {
+        "Tank at the edge facing out. Move clockwise onto clear ground as the fight progresses.",
+        "Mycosis targets take the disease behind the raid, away from our route. Call for a cleanse once clear.",
+        "Dispel only on cue. Skip Disease Cleansing Totem and Abolish Disease, and stay off old spore patches.",
+        "Taunt after each Rotting Breath. Only the current tank should be in the cone.",
+        "When Putrefaction starts, keep walking clockwise until the mushrooms burst. Spread again on clean ground.",
+      },
+    },
+    {
+      key = "battalion",
+      name = "Time-Lost Battalion",
+      url = base .. "battalion/",
+      warnings = {
+        "Position all three bosses inside the west gap by the archers. The free tank picks up each arrival. Keep hitting the old boss until it leaves.",
+        "Taunt Vaelorian on Chaos Brand and drop the fire to the north. Dispel Fel Kindling and spread during Metamorphosis.",
+        "Melee prioritize archers. Off-tank picks up the other troops as they arrive.",
+        "Against Basaltus, remove Curse of the Mountain, heal Avalanche Wave, and dodge Boulder Toss.",
+        "Dispel Astraea's Arcane Bloom first. Spread loosely and break Prismatic Aegis. Clear her adds and cleanse Poison Spear.",
+        "On the second rotation, pick up Vaelorian on arrival and finish each boss in order.",
+      },
+    },
+    {
+      key = "sylvestris",
+      name = "Sylvestris Dusksong",
+      url = base .. "sylvestris/",
+      warnings = {
+        "Tanks face Sylvestris away. Ranged and healers keep 10 yd apart and move out of Rain of Arrows.",
+        "Off-tank taunts on Charged Shot knockback. Get back in position for the next shot.",
+        "At 80%, stop attacking Sylvestris and pick up Stormwraith. Keep the spread for Storm Leap.",
+        "Remove Ruination curses immediately. Heal the players near each leap.",
+        "At 60%, keep a tank on each boss. Focus Stormwraith and cleave both bosses to burn their shared health.",
+      },
+    },
+    {
+      key = "gloomlurker",
+      name = "Old Gloomlurker",
+      url = base .. "gloomlurker/",
+      warnings = {
+        "Main tank puts their back to a wall for Mournful Blow. Raid stacks behind Gloomlurker.",
+        "Off-tank holds Foglurker and scouts for Mist-Forgotten Horrors. Save damage for the Horrors.",
+        "Mark and kill each Horror. Keep two healers with the main tank, and pull the boss away from a nearby Horror.",
+        "Group heal after Gruesome Wail and regroup around the marked main tank.",
+      },
+    },
+    {
+      key = "gharalis",
+      name = "Gharalis the Abyssal",
+      url = base .. "gharalis/",
+      warnings = {
+        "Tank along the waterline. Spread out and get out of Rotting Spit pools. Move the boss when acid closes in.",
+        "Wash Reeking Miasma off in the water, then get out before Boiling Scream. Heal the raid through the scream.",
+        "Taunt on each Vicious Bite bleed or when the active tank needs to wash off Miasma.",
+        "Below 10% take Gharalis toward the middle. Tank Kathris when she appears there and focus her to 40%.",
+        "If Kathris returns to the body, move back to the waterline and repeat the same cycle.",
+      },
+    },
+    {
+      key = "haunted",
+      name = "Kathris the Haunted",
+      url = base .. "haunted/",
+      warnings = {
+        "Tank Kathris in the center. Melee stay at max range behind her, with ranged and healers grouped behind them.",
+        "Rotate two interrupt teams on Shriek. Mages and druids remove Tortured Mind before it mind-controls anyone.",
+        "Use healing cooldowns for Haunt, especially just after Soul Tether.",
+        "At 30%, 20%, and 10%, Soul Rip targets take their adds past the stone ring. Use a fresh spot each time and leave room between players.",
+        "Stun the first Fragmented Souls, then rotate Holy Wrath on the pack. Kill them before they reach Kathris or the tether ends.",
+        "At 10%, finish the last wave or commit to killing Kathris before its tether expires.",
+      },
+    },
+    {
+      key = "anara",
+      name = "Anara Chillwind",
+      url = base .. "anara/",
+      warnings = {
+        "Stay close to Anara and rotate clockwise along the platform. Keep clear of old stars and black holes.",
+        "Take Lunar or Umbral Mark to separate spots along the outside edge before the dispel. Leave the holes in a line.",
+        "On Lunar or Umbral Fire, the affected tank moves out. The other tank taunts, then dispel away from the raid.",
+        "Move clockwise together as Starfall finishes. Get off the marked impact spots.",
+        "For Lunar Cascade, stack on the side where we'll fight Umbral. Keep attacking through Astral Bulwark.",
+        "Use raid healing cooldowns on Singularity. Stay clear of the center and tank her away from the pull.",
+      },
+    },
+    {
+      key = "minderel",
+      name = "Elder Minderel",
+      url = base .. "minderel/",
+      warnings = {
+        "Healing Ala'ro starts the encounter. Assign his healers first and put one tank on each Huntress.",
+        "Start on Sylandris and swap Huntress targets on Lunar Rage. Spread for glaives and step away from Lucent Beam.",
+        "Cleave Sentinels on the tank. Ranged kill Talon druids on the icebergs while a hunter slows and kites each Claw.",
+        "After the Huntresses and waves, heal Ala'ro to full. Burn Minderel during Crystallize, when he takes extra Fire damage.",
+        "Taunt on Faerie Fire. Heal Moonfire targets and dodge both passes of Cyclone.",
+        "Cleanse Bloom poison and dispel Enfeeble curse during Prismatic Affliction.",
+      },
+    },
+    {
+      key = "stillwind",
+      name = "Tracker Stillwind",
+      url = base .. "stillwind/",
+      warnings = {
+        "Face Stillwind away from the raid. Melee stay behind him and everyone moves sideways out of the Multi-Shot cone.",
+        "Keep Serrated Barb targets healed. Top the tank off before the switch back to fire.",
+        "In frost, taunt on Pierce Armor or two stacks of Chilling Blade. Leave Freezing Arrow traps before they arm.",
+        "Walk toward the source of Howling Wind. Leave open ground behind you before the big push.",
+        "Save defensive cooldowns for the low-health enrage and finish him before Berserk.",
+      },
+    },
+    {
+      key = "council",
+      name = "Council of Thorns",
+      url = base .. "council/",
+      warnings = {
+        "Four tanks. Sendariel south, Baelin and Mave together north for cleave, Starsong held northeast by a ranged warlock tank.",
+        "South team stays spread and leaves Hurricane. Tank Treants at their seed, then slow and kite them instead of killing them.",
+        "Keep out of Starsong's aura. Heal the warlock and Felhunter, dispel Moonfire and step off its purple circle.",
+        "Cure Mass Insect Swarm poison promptly.",
+        "Interrupt every Tranquility from Mave. Assign a backup for each cast.",
+        "Use tank cooldowns during Baelin's bear form, then burn while he's stunned after Empowering Roar.",
+      },
+    },
+    {
+      key = "nythus",
+      name = "Nythus the Dreambound",
+      url = base .. "nythus/",
+      warnings = {
+        "Active tank south, everyone else stacked north. Assign two ranged players to bait Emerald Lightning away from the stack and each other.",
+        "Swap after each Breath of Decay. The next tank moves south before taunting.",
+        "Break Crushing Brambles immediately, including any on the outside lightning baiters.",
+        "Healers refill mana during Unstable Dream and cover the extra raid damage.",
+        "Use damage cooldowns during Dreamless Waking. The fight ends at 10%.",
+      },
+    },
+    {
+      key = "wildking",
+      name = "The Wild King",
+      url = base .. "wildking/",
+      warnings = {
+        "Tank in the center facing away. Heal Cosmic Wrath and use Grounding Totem in the tank group if available.",
+        "In spider form, stack up, cleanse Malignancy poison, and break Silken Tombs to free trapped players.",
+        "In lizard form, spread and stay 10 yd from the tank. Get 15 yd away from Savage Slam and let the boss come back after the leap.",
+        "In raven form, taunt on Dire Laceration and clear Screech fear with Magic dispels or Tremor Totem.",
+        "From 65%, focus Wild Spirits. Fixated players kite through the boss for cleave and keep walking.",
+        "At 44%, Wild Form combines mechanics. Stay off Assimilation pools and kill every spirit while healing through Dreamfall.",
+      },
+    },
+  },
+})

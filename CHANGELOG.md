@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## Unreleased
 
+### Added
+
+- **Guides** includes 23 raid briefings with links to WoWF Guides, editable warnings, and a local test mode. Raid leaders and assistants can send timed or manual briefings before combat.
+
 ### Fixed
 
 - Track Ragefire Chasm clears from Bazzalan and improve the final-boss fallback for Stormwind Stockade.

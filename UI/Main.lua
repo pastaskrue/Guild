@@ -585,20 +585,21 @@ local function LayoutTabs()
   else
     frame.CommunitiesTab:SetPoint("TOPLEFT", frame.GuildTab, "BOTTOMLEFT", 0, -8)
   end
-  -- bottom row: hidden without a guild
-  for i, tab in ipairs(tabs) do
+  -- The bottom row omits side tabs, wherever they appear in the registration order.
+  local previous
+  for _, tab in ipairs(tabs) do
     local button = tab.button
     if button then
       button:SetShown(not noGuild)
       if not button.anchored then
         button.anchored = true
-        if tab.index == 1 then
-          button:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 12, 2)
-        else
-          local previous = tabs[i - 1].button
+        if previous then
           button:SetPoint("LEFT", previous, "RIGHT", -14, 0)
+        else
+          button:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 12, 2)
         end
       end
+      previous = button
     end
   end
 end

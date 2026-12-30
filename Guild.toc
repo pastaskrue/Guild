@@ -23,6 +23,10 @@ Core\Protocol.lua
 Core\Manage.lua
 Core\Bank.lua
 Core\Grid.lua
+Core\Guides.lua
+Data\RaidGuidesHyjal.lua
+Data\RaidGuidesBarrow.lua
+Data\RaidGuidesOnyxia.lua
 Core\Stats.lua
 Core\Gear.lua
 Core\Upgrades.lua
@@ -45,6 +49,7 @@ Game\Blacklist.lua
 Game\Spy.lua
 Game\Events.lua
 Game\Chat.lua
+Game\Guides.lua
 Game\Communities.lua
 Game\TradeSkill.lua
 Game\Cooldowns.lua
@@ -81,6 +86,7 @@ UI\TabInfo.lua
 UI\TabRanks.lua
 UI\TabBank.lua
 UI\TabBlacklist.lua
+UI\TabGuides.lua
 UI\TabEvents.lua
 UI\BankWidgets.lua
 UI\BankContents.lua

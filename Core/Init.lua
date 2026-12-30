@@ -72,7 +72,10 @@ local HANDLERS = {
   end,
   -- the guild's blacklist (Game/Blacklist.lua): a listed player shows up or deals with the player
   NAME_PLATE_UNIT_ADDED = function(unit) ns.GameBlacklist.OnUnit(unit, "seen") end,
-  GROUP_ROSTER_UPDATE = function() ns.GameBlacklist.OnGroup() end,
+  GROUP_ROSTER_UPDATE = function()
+    ns.GameBlacklist.OnGroup()
+    ns.GameGuides.OnGroupChanged()
+  end,
   PARTY_INVITE_REQUEST = function(name) ns.GameBlacklist.OnName(name, "invite") end,
   TRADE_SHOW = function() ns.GameBlacklist.OnUnit("NPC", "trade") end,
   PLAYER_EQUIPMENT_CHANGED = function() ns.GameStats.OnEquipmentChanged() end,
@@ -84,11 +87,18 @@ local HANDLERS = {
     ns.GameBlacklist.OnUnit("mouseover", "seen")
   end,
   INSPECT_ACHIEVEMENT_READY = function(guid) ns.GameStats.OnComparisonReady(guid) end,
-  ENCOUNTER_START = function(encounterID) ns.GameStats.OnEncounterStart(encounterID) end,
+  ENCOUNTER_START = function(encounterID)
+    ns.GameGuides.OnCombat()
+    ns.GameStats.OnEncounterStart(encounterID)
+  end,
   ENCOUNTER_END = function(...) ns.GameStats.OnEncounterEnd(...) end,
   ENCOUNTER_LOOT_RECEIVED = function(encounterID) ns.GameStats.OnEncounterLoot(encounterID) end,
   BOSS_KILL = function(encounterID) ns.GameStats.OnBossKill(encounterID) end,
-  PLAYER_REGEN_ENABLED = function() ns.GameStats.OnCombatEnd() end,
+  PLAYER_REGEN_DISABLED = function() ns.GameGuides.OnCombat() end,
+  PLAYER_REGEN_ENABLED = function()
+    ns.GameStats.OnCombatEnd()
+    ns.GameGuides.OnGroupChanged()
+  end,
   INSPECT_READY = function(guid) ns.GameStats.OnInspectReady(guid) end,
   INSPECT_HONOR_UPDATE = function() ns.GameStats.OnInspectHonor() end,
   -- Forever's PvP rank is the renown level of the rank points faction (Game/Stats.lua)
@@ -125,10 +135,25 @@ local HANDLERS = {
   CHAT_MSG_CHANNEL = function(text, sender, ...) ns.TradeSkill.OnChatMessage(text, sender, select(10, ...)) end,
   CHAT_MSG_SAY = function(text, sender, ...) ns.TradeSkill.OnChatMessage(text, sender, select(10, ...)) end,
   CHAT_MSG_PARTY = function(text, sender, ...) ns.TradeSkill.OnChatMessage(text, sender, select(10, ...)) end,
+  CHAT_MSG_RAID_WARNING = function(text, sender, ...)
+    ns.GameGuides.OnChat("RAID_WARNING", text, sender, select(10, ...))
+  end,
+  CHAT_MSG_RAID = function(text, sender, ...)
+    ns.GameGuides.OnChat("RAID", text, sender, select(10, ...))
+  end,
+  CHAT_MSG_RAID_LEADER = function(text, sender, ...)
+    ns.GameGuides.OnChat("RAID", text, sender, select(10, ...))
+  end,
   CHAT_MSG_ADDON = function(...) ns.Sync.OnAddonMessage(...) end,
   -- "Interface action failed because of an AddOn": which addon and which function (shown by /guildpanel sync)
-  ADDON_ACTION_BLOCKED = function(addon, func) ns.Sync.OnBlocked("blocked", addon, func) end,
-  ADDON_ACTION_FORBIDDEN = function(addon, func) ns.Sync.OnBlocked("forbidden", addon, func) end,
+  ADDON_ACTION_BLOCKED = function(addon, func)
+    ns.Sync.OnBlocked("blocked", addon, func)
+    ns.GameGuides.OnBlocked(addon, func)
+  end,
+  ADDON_ACTION_FORBIDDEN = function(addon, func)
+    ns.Sync.OnBlocked("forbidden", addon, func)
+    ns.GameGuides.OnBlocked(addon, func)
+  end,
   -- the guild bank answers only while its window is open at a banker (Game/Bank.lua)
   PLAYER_INTERACTION_MANAGER_FRAME_SHOW = function(kind) ns.GameBank.OnInteraction(kind, true) end,
   PLAYER_INTERACTION_MANAGER_FRAME_HIDE = function(kind) ns.GameBank.OnInteraction(kind, false) end,
