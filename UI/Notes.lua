@@ -938,6 +938,7 @@ function Notes.Debug()
   local function state(f)
     if not f then return "nil" end
     local l, b, w, h = f:GetRect()
+    if ns.AnySecret(l, b, w, h) then l, b, w, h = nil, nil, nil, nil end
     return ("shown %s visible %s alpha %.2f %s/%s rect %s,%s %sx%s"):format(tostring((f:IsShown())),
       tostring((f:IsVisible())), (f:GetEffectiveAlpha() or 0), tostring((f:GetFrameStrata())),
       tostring((f:GetFrameLevel())),

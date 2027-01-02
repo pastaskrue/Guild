@@ -353,6 +353,7 @@ function Communities.Debug()
       out[#out + 1] = name .. ": missing"
     else
       local left, bottom, width, height = ns.Try(frame.GetRect, frame)
+      if ns.AnySecret(left, bottom, width, height) then left, bottom, width, height = nil, nil, nil, nil end
       out[#out + 1] = ("%s: shown %s visible %s strata %s level %s rect %s,%s %sx%s alpha %s global %s"):format(name,
         tostring((ns.Try(frame.IsShown, frame))), tostring((ns.Try(frame.IsVisible, frame))),
         tostring((ns.Try(frame.GetFrameStrata, frame))), tostring((ns.Try(frame.GetFrameLevel, frame))),

@@ -884,13 +884,17 @@ function UI.ShowBlizzard(message, quiet) -- message: said instead of the general
   -- Forever (the guild info), which took its clicks and hid it (seen in game 2026-11-10).
   -- Found by where they are, not by name: every shown child of Blizzard's window that starts at or
   -- beyond its right edge (Forever has a tab the usual names do not cover).
-  local lowest
+  local lowest, lowestBottom
   local right = host:GetRight()
-  for _, child in ipairs({ host:GetChildren() }) do
-    if child ~= back and child ~= frame and child.IsShown and child:IsShown() and child.GetLeft then
-      local left, bottom = child:GetLeft(), child:GetBottom()
-      if right and left and bottom and left >= right - 6 and (not lowest or bottom < lowest:GetBottom()) then
-        lowest = child
+  -- The game can hide frame positions in instances. Anchor to a tab only when its position is readable.
+  if not ns.IsSecret(right) and type(right) == "number" then
+    for _, child in ipairs({ host:GetChildren() }) do
+      if child ~= back and child ~= frame and child.IsShown and child:IsShown() and child.GetLeft then
+        local left, bottom = child:GetLeft(), child:GetBottom()
+        if not ns.AnySecret(left, bottom) and type(left) == "number" and type(bottom) == "number"
+          and left >= right - 6 and (not lowestBottom or bottom < lowestBottom) then
+          lowest, lowestBottom = child, bottom
+        end
       end
     end
   end
