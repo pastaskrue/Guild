@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## Unreleased
 
+## [2.6.0] - 2027-01-02
+
 ### Changed
 
 - **Guides** now shows encounter artwork and an ordered raid-warning queue with live progress, a separate guide link card, and an edit mode.
