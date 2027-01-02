@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## Unreleased
 
+### Changed
+
+- Edit, add, remove, and reorder raid warnings directly in **Guides** cards. Changes save per encounter.
+
 ## [2.6.0] - 2027-01-02
 
 ### Changed

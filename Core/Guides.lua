@@ -34,6 +34,7 @@ function Guides.SetInterval(settings, seconds)
 end
 
 local function WarningError(line)
+  if not line:find("%S") then return "empty" end
   if #line > Guides.MAX_WARNING_BYTES then return "length" end
   -- Chat escape codes and control characters are unsafe to send or paste as literal warnings.
   if line:find("[%c|]") then return "format" end
@@ -46,25 +47,23 @@ function Guides.Warnings(settings, boss)
   if type(warnings) ~= "table" or #warnings == 0 or #warnings > Guides.MAX_WARNINGS then return boss.warnings end
   for i = 1, #warnings do
     local line = warnings[i]
-    if type(line) ~= "string" or not line:find("%S") or WarningError(line) then return boss.warnings end
+    if type(line) ~= "string" or WarningError(line) then return boss.warnings end
   end
   return warnings
 end
 
-function Guides.Save(settings, boss, text)
-  if type(text) ~= "string" then return nil, "empty" end
-  local warnings, number = {}, 0
-  for raw in (text .. "\n"):gmatch("(.-)\n") do
-    number = number + 1
-    local line = raw:match("^%s*(.-)%s*$")
-    if line ~= "" then
-      if #warnings == Guides.MAX_WARNINGS then return nil, "count", number end
-      local err = WarningError(line)
-      if err then return nil, err, number end
-      warnings[#warnings + 1] = line
-    end
+function Guides.Save(settings, boss, lines)
+  if type(lines) ~= "table" or #lines == 0 then return nil, "empty" end
+  if #lines > Guides.MAX_WARNINGS then return nil, "count" end
+  local warnings = {}
+  for index = 1, #lines do
+    local raw = lines[index]
+    if type(raw) ~= "string" then return nil, "format", index end
+    local line = raw:match("^ *(.-) *$")
+    local err = WarningError(line)
+    if err then return nil, err, index end
+    warnings[index] = line
   end
-  if #warnings == 0 then return nil, "empty" end
   local preferences = Preferences(settings, true)
   if type(preferences.warnings) ~= "table" then preferences.warnings = {} end
   preferences.warnings[boss.id] = warnings

@@ -79,7 +79,7 @@ local function BuildRaidList(parent, view)
   return list
 end
 
-local function BuildQueue(parent)
+local function BuildQueue(parent, view)
   local list = W.ScrollList(parent, QUEUE_ROW, function(row)
     local box = W.Box(row, 0.10, 0.55)
     box:SetPoint("TOPLEFT", 1, 0)
@@ -114,16 +114,95 @@ local function BuildQueue(parent)
     row.Mark:SetSize(12, 12)
     row.Mark:SetPoint("RIGHT", row.State, "LEFT", -3, 0)
 
-    row.Message = W.Text(box, "GameFontHighlight")
-    row.Message:SetPoint("TOPLEFT", 58, -25)
-    row.Message:SetPoint("BOTTOMRIGHT", -12, 4)
+    row.Remove = W.Button(box, L.GUIDES_REMOVE, function()
+      if row.item.draft then view:CancelEdit() else view:RemoveWarning(row.item.index) end
+    end, 65, { small = true })
+    row.Remove:SetPoint("TOPRIGHT", -10, -3)
+    row.Edit = W.Button(box, L.GUIDES_EDIT, function()
+      if row.item.draft then
+        view:SaveEdit(row.item.draft, row.Editor:GetText())
+      else
+        view:BeginEdit(row.item.index)
+      end
+    end, 50, { small = true })
+    row.Edit:SetPoint("RIGHT", row.Remove, "LEFT", -4, 0)
+    row.Down = W.Button(box, L.GUIDES_MOVE_DOWN, function() view:MoveWarning(row.item.index, 1) end, 45, { small = true })
+    row.Down:SetPoint("RIGHT", row.Edit, "LEFT", -4, 0)
+    row.Up = W.Button(box, L.GUIDES_MOVE_UP, function() view:MoveWarning(row.item.index, -1) end, 36, { small = true })
+    row.Up:SetPoint("RIGHT", row.Down, "LEFT", -4, 0)
+
+    row.Display = ns.CreateFrame("Frame", nil, box)
+    row.Display:SetPoint("TOPLEFT", 58, -28)
+    row.Display:SetPoint("BOTTOMRIGHT", -12, 4)
+    row.Message = W.Text(row.Display, "GameFontHighlight")
+    row.Message:SetAllPoints()
     row.Message:SetJustifyV("TOP")
     row.Message:SetWordWrap(true)
     row.Message:SetNonSpaceWrap(true)
     row.Message:SetMaxLines(3)
     W.CellHint(row.Message, L.GUIDES_QUEUE)
+
+    function row:ShowEditor(draft, line)
+      if not self.Editor then
+        local editor = W.EditBox(box)
+        editor:SetPoint("TOPLEFT", 58, -29)
+        editor:SetPoint("TOPRIGHT", -14, -29)
+        editor:SetScript("OnEnterPressed", function(input) view:SaveEdit(row.item.draft, input:GetText()) end)
+        editor:SetScript("OnEscapePressed", function() view:CancelEdit() end)
+        editor:SetScript("OnTextChanged", function(_, userInput)
+          if userInput and view.problem then
+            view.problem = nil
+            view:Refresh()
+          end
+        end)
+        self.Editor = editor
+        self.EditError = W.Text(box, "GameFontHighlightSmall")
+        self.EditError:SetPoint("TOPLEFT", editor, "BOTTOMLEFT", 2, -3)
+        self.EditError:SetPoint("TOPRIGHT", editor, "BOTTOMRIGHT", 0, -3)
+        self.EditError:SetWordWrap(false)
+        self.EditError:SetTextColor(1, 0.4, 0.4)
+      end
+      if self.draft ~= draft then
+        self.draft = draft
+        self.Editor:SetText(line)
+        self.Editor:SetCursorPosition(0)
+      end
+      self.Editor:Show()
+      self.EditError:SetText(view.problem or "")
+      self.EditError:SetShown(view.problem ~= nil)
+    end
   end, function(row, item)
-    local state = QUEUE_STATES[item.state]
+    row.item = item
+    local editing = item.draft ~= nil
+    local manage = item.index ~= nil and not Game.Active()
+    local available = not view.draft or editing
+    row.Remove:SetText(editing and L.GUIDES_CANCEL or L.GUIDES_REMOVE)
+    row.Remove:SetEnabled(manage and available and (editing or item.count > 1))
+    row.Remove:SetShown(manage)
+    row.Edit:SetText(editing and L.GUIDES_SAVE or L.GUIDES_EDIT)
+    row.Edit:SetEnabled(manage and available)
+    row.Edit:SetShown(manage)
+    row.Up:SetEnabled(manage and available and not editing and item.index > 1)
+    row.Down:SetEnabled(manage and available and not editing and item.index < item.count)
+    row.Up:SetShown(manage and not editing)
+    row.Down:SetShown(manage and not editing)
+
+    row.Display:SetShown(not editing)
+    if editing then
+      row:ShowEditor(item.draft, item.text)
+    elseif row.draft then
+      row.Editor:ClearFocus()
+      row.Editor:Hide()
+      row.EditError:Hide()
+      row.draft = nil
+    end
+    row.State:ClearAllPoints()
+    if manage then
+      row.State:SetPoint("RIGHT", editing and row.Edit or row.Up, "LEFT", -8, 0)
+    else
+      row.State:SetPoint("TOPRIGHT", -10, -8)
+    end
+    local state = not editing and QUEUE_STATES[item.state] or nil
     local active = item.state == "next" or item.state == "sending" or item.state == "confirm"
     row.Number:SetText(item.index and ("%02d"):format(item.index) or "")
     row.Number:SetShown(not item.link)
@@ -243,45 +322,14 @@ local function Build(panel)
   content:SetPoint("TOPLEFT", hero, "BOTTOMLEFT", 0, -32)
   content:SetPoint("TOPRIGHT", hero, "BOTTOMRIGHT", 0, -32)
   content:SetPoint("BOTTOM", footer, "TOP", 0, 7)
-  local queue = BuildQueue(content)
-  local heading = W.Text(right, "GameFontNormal")
+  local queue = BuildQueue(content, view)
+  local heading = W.Text(right, "GameFontNormal", L.GUIDES_QUEUE)
   heading:SetPoint("BOTTOMLEFT", content, "TOPLEFT", 2, 8)
 
-  local editor
-  local edit = W.Button(right, L.GUIDES_EDIT, function()
-    if not view.boss or Game.Active() then return end
-    view.editing = true
-    view:Refresh()
-    editor:SetFocus()
-  end, 112, { small = true })
-  edit:SetPoint("BOTTOMRIGHT", content, "TOPRIGHT", 0, 5)
   local reset = W.Button(right, L.GUIDES_RESET, function() view:Reset() end, 118, { small = true })
   reset:SetPoint("BOTTOMRIGHT", content, "TOPRIGHT", 0, 5)
-  local cancel = W.Button(right, L.GUIDES_CANCEL, function() view:CancelEdit() end, 88, { small = true })
-  cancel:SetPoint("RIGHT", reset, "LEFT", -6, 0)
-  local save = W.Button(right, L.GUIDES_SAVE, function()
-    if view:Save() then view:CloseEditor() end
-  end, 100, { small = true })
-  save:SetPoint("RIGHT", cancel, "LEFT", -6, 0)
-
-  local editorBox = W.Box(content)
-  editorBox:SetAllPoints()
-  local area = W.InputArea(editorBox)
-  area:SetPoint("TOPLEFT", 8, -8)
-  area:SetPoint("BOTTOMRIGHT", -24, 8)
-  W.SlimScrollBar(area, 5)
-  editor = area.EditBox
-  area:SetScript("OnSizeChanged", function(self, width)
-    self.EditBox:SetWidth(math.max(50, width or 400))
-  end)
-  area:SetScript("OnMouseDown", function()
-    if not Game.Active() and view.boss then editor:SetFocus() end
-  end)
-  editor:SetScript("OnTextChanged", function()
-    if view.loading then return end
-    view.problem = nil
-    view:Refresh()
-  end)
+  local add = W.Button(right, L.GUIDES_ADD, function() view:BeginEdit(#view.warnings + 1) end, 102, { small = true })
+  add:SetPoint("RIGHT", reset, "LEFT", -6, 0)
 
   local start = W.Button(footer, L.GUIDES_START, function() view:Send(true) end, 70, { small = true })
   start:SetPoint("BOTTOMLEFT", 10, 10)
@@ -315,87 +363,127 @@ local function Build(panel)
     raids:SetItems(items)
   end
 
-  function view:SetWarnings(warnings)
-    self.warnings = warnings
-    self.savedText = table.concat(warnings, "\n")
-    self.loading = true
-    editor:SetText(self.savedText)
-    editor:SetCursorPosition(0)
-    area:SetVerticalScroll(0)
-    self.loading = nil
-    self.problem = nil
-    queue:SetVerticalScroll(0)
+  local function Reveal(index)
+    local top = (index - 1) * QUEUE_ROW
+    local offset, height = queue:GetVerticalScroll() or 0, queue:GetHeight() or 0
+    if height < QUEUE_ROW then return end
+    local target = math.min(offset, top)
+    if top + QUEUE_ROW > offset + height then target = top + QUEUE_ROW - height end
+    queue:SetVerticalScroll(math.max(0, math.min(target, queue:GetVerticalScrollRange() or 0)))
   end
 
-  function view:IsDirty()
-    return self.boss ~= nil and editor:GetText() ~= self.savedText
+  local function ClearFocus(draft)
+    local row = draft and queue.rows[draft.index]
+    if row and row.draft == draft then row.Editor:ClearFocus() end
   end
 
-  function view:Save()
+  queue:HookScript("OnVerticalScroll", function(_, offset)
+    local draft = view.draft
+    if not draft then return end
+    local top = (draft.index - 1) * QUEUE_ROW
+    if top + QUEUE_ROW <= offset or top >= offset + queue:GetHeight() then ClearFocus(draft) end
+  end)
+
+  function view:CancelEdit()
+    ClearFocus(self.draft)
+    self.draft, self.problem = nil, nil
+    self:Refresh()
+  end
+
+  function view:BeginEdit(index)
+    if Game.Active() or self.draft or not self.boss or index > Guides.MAX_WARNINGS
+      or index < 1 or index > #self.warnings + 1 then return end
+    local draft = { index = index }
+    self.draft, self.problem = draft, nil
+    self:Refresh()
+    Reveal(index)
+    C_Timer.After(0, function()
+      if self.draft ~= draft or not panel:IsVisible() then return end
+      -- A newly appended card may only get a scroll range on the next frame.
+      Reveal(index)
+      local row = queue.rows[index]
+      if row and row.draft == draft then row.Editor:SetFocus() end
+    end)
+  end
+
+  function view:SaveWarnings(lines)
     if Game.Active() or not self.boss then return false end
-    if not self:IsDirty() then return true end
-    local lines, err, line = Guides.Save(settings, self.boss, editor:GetText())
-    if not lines then
-      self.problem = (errors[err] or L.GUIDES_ERROR_FORMAT):format(line or 1)
+    local warnings, err, line = Guides.Save(settings, self.boss, lines)
+    if not warnings then
+      local number = err == "count" and Guides.MAX_WARNINGS or (line or 1)
+      self.problem = (errors[err] or L.GUIDES_ERROR_FORMAT):format(number)
       self:Refresh()
       return false
     end
     local run = Game.Current()
     if run and run.boss == self.boss then self.ignoredRun = run end
-    self:SetWarnings(lines)
+    ClearFocus(self.draft)
+    self.warnings, self.draft, self.problem = warnings, nil, nil
+    self:Refresh()
     return true
   end
 
-  function view:CloseEditor()
-    editor:ClearFocus()
-    self.editing = false
-    self:Refresh()
+  function view:SaveEdit(draft, text)
+    if not draft or draft ~= self.draft then return end
+    local lines = { unpack(self.warnings) }
+    lines[draft.index] = text
+    self:SaveWarnings(lines)
   end
 
-  function view:CancelEdit()
-    if Game.Active() or not self.boss then return end
-    self:SetWarnings(self.warnings)
-    self:CloseEditor()
+  function view:RemoveWarning(index)
+    if Game.Active() or self.draft or not self.warnings[index] or #self.warnings < 2 then return end
+    local lines = { unpack(self.warnings) }
+    table.remove(lines, index)
+    if self:SaveWarnings(lines) then Reveal(math.min(index, #lines)) end
+  end
+
+  function view:MoveWarning(index, direction)
+    if Game.Active() or self.draft or not index then return end
+    local target = index + direction
+    if not self.warnings[index] or not self.warnings[target] then return end
+    local lines = { unpack(self.warnings) }
+    lines[target], lines[index] = lines[index], lines[target]
+    if self:SaveWarnings(lines) then Reveal(target) end
   end
 
   function view:Pick(boss, raid)
-    if self.boss == boss or Game.Active() then return end
-    if self:IsDirty() and not self:Save() then return end
-    editor:ClearFocus()
-    self.boss, self.editing = boss, false
+    if self.boss == boss or Game.Active() or self.draft then return end
+    self.boss, self.problem = boss, nil
     SetEncounterArt(portrait, boss)
     raidName:SetText(raid.name)
     title:SetText(boss.name)
     url:SetText(boss.url)
-    self:SetWarnings(Guides.Warnings(settings, boss))
+    self.warnings = Guides.Warnings(settings, boss)
+    queue:SetVerticalScroll(0)
     self:RefreshNav()
     self:Refresh()
   end
 
   function view:Reset()
-    if Game.Active() or not self.boss then return end
+    if Game.Active() or not self.boss or self.draft then return end
     Guides.Reset(settings, self.boss)
     local run = Game.Current()
     if run and run.boss == self.boss then self.ignoredRun = run end
-    self:SetWarnings(Guides.Warnings(settings, self.boss))
+    self.warnings, self.problem = Guides.Warnings(settings, self.boss), nil
+    queue:SetVerticalScroll(0)
     self:Refresh()
   end
 
   function view:Send(automatic)
-    if not self.boss then return end
-    if not Game.Active() then
-      if not self:Save() then return end
-      self.editing = false
-    end
-    editor:ClearFocus()
+    if not self.boss or self.draft then return end
     if automatic then Game.Start(self.boss, self.test) else Game.SendNext(self.boss, self.test) end
     self:Refresh()
   end
 
   function view:RefreshQueue(warnings, run, active)
     local items = {}
+    local draft = self.draft
     for i, line in ipairs(warnings) do
-      items[i] = { index = i, text = line, state = QueueState(run, active, i, false) }
+      items[i] = { index = i, count = #warnings, text = line, state = QueueState(run, active, i, false),
+        draft = draft and draft.index == i and draft or nil }
+    end
+    if draft and draft.index > #warnings then
+      items[draft.index] = { index = draft.index, count = #warnings, text = "", draft = draft }
     end
     if self.boss then
       items[#items + 1] = { link = true, text = self.boss.url, state = QueueState(run, active, #items + 1, true) }
@@ -406,20 +494,16 @@ local function Build(panel)
     local index = active.sent + 1
     if self.followRun == active and self.followIndex == index then return end
     self.followRun, self.followIndex = active, index
-    local top = (index - 1) * QUEUE_ROW
-    local offset, height = queue:GetVerticalScroll() or 0, queue:GetHeight() or 0
-    if height < QUEUE_ROW then return end
-    local target = math.min(offset, top)
-    if top + QUEUE_ROW > offset + height then target = top + QUEUE_ROW - height end
-    queue:SetVerticalScroll(math.max(0, math.min(target, queue:GetVerticalScrollRange() or 0)))
+    Reveal(index)
   end
 
   function view:Refresh()
     local active = Game.Active()
     local locked = active ~= nil
-    if self.locked ~= locked then
-      self.locked = locked
-      if locked then self.editing = false end
+    local editing = self.draft ~= nil
+    local navLocked = locked or editing
+    if self.locked ~= navLocked then
+      self.locked = navLocked
       self:RefreshNav()
     end
     local run = Game.Current()
@@ -431,26 +515,15 @@ local function Build(panel)
     local paused = locked and active.phase == "paused"
     local waiting = locked and active.pending
     local canConfirm = waiting and waiting.confirm == true
-    local canSend = exists and not reason
-    local dirty = self:IsDirty()
-    local editing = self.editing == true
+    local canSend = exists and not reason and not editing
 
     interval:SetText(L.GUIDES_INTERVAL:format(Guides.Interval(settings)))
     interval:SetEnabled(not locked)
     test:SetChecked(self.test)
     test:SetEnabled(not locked)
     copy:SetEnabled(exists)
-    heading:SetText(editing and L.GUIDES_WARNINGS or L.GUIDES_QUEUE)
-    edit:SetShown(not editing)
-    edit:SetEnabled(exists and not locked)
-    editorBox:SetShown(editing)
-    editor:SetEnabled(editing and not locked)
-    save:SetShown(editing)
-    save:SetEnabled(not locked and dirty)
-    cancel:SetShown(editing)
-    reset:SetShown(editing)
-    reset:SetEnabled(exists and not locked)
-    queue:SetShown(not editing)
+    add:SetEnabled(exists and not navLocked and #self.warnings < Guides.MAX_WARNINGS)
+    reset:SetEnabled(exists and not navLocked)
     start:SetEnabled(canSend and not locked)
     pause:SetEnabled(locked and active.phase == "running")
     resume:SetEnabled(canSend and paused and not waiting)
@@ -467,13 +540,13 @@ local function Build(panel)
     bar:SetValue(total > 0 and sent / total or 0)
     local state = (run and run.note) or reason or (run and run.phase)
     if state == "blocked" and canConfirm then state = "uncertain" end
-    status:SetText(self.problem or (dirty and L.GUIDES_DIRTY)
-      or (state and L["GUIDES_STATUS_" .. state:upper()]) or "")
-    if self.problem then status:SetTextColor(1, 0.4, 0.4) else status:SetTextColor(1, 1, 1) end
-    if not editing then self:RefreshQueue(warnings, run, active) end
+    local problem = not editing and self.problem
+    status:SetText(problem or (state and L["GUIDES_STATUS_" .. state:upper()]) or "")
+    if problem then status:SetTextColor(1, 0.4, 0.4) else status:SetTextColor(1, 1, 1) end
+    self:RefreshQueue(warnings, run, active)
   end
 
-  function view:OnHide() editor:ClearFocus() end
+  function view:OnHide() ClearFocus(self.draft) end
 
   local first = Guides.raids[1]
   if first then
