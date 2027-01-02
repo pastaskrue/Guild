@@ -5,10 +5,13 @@ local _, ns = ...
 ns.Guides.RegisterRaid({
   key = "onyxia",
   name = "Onyxia's Lair",
+  icon = "INV_Misc_Head_Dragon_Black",
   bosses = {
     {
       key = "onyxia",
       name = "Onyxia",
+      icon = "INV_Misc_Head_Dragon_Black",
+      displayID = 8570,
       url = "https://wowfguides.com/onyxias-lair/",
       warnings = {
         "On the ground, tank with your back to the wall. Raid stack on Onyxia's left flank, clear of her head, tail and the egg caves.",

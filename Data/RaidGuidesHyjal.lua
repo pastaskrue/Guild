@@ -5,10 +5,13 @@ local base = "https://wowfguides.com/hyjal-summit/"
 ns.Guides.RegisterRaid({
   key = "hyjal",
   name = "Hyjal Summit",
+  icon = "Spell_Nature_ForceOfNature",
   bosses = {
     {
       key = "bandalar",
       name = "Bandalar",
+      icon = "Spell_Nature_StrangleVines",
+      displayID = 136071,
       url = base .. "bandalar/",
       warnings = {
         "Tank Bandalar facing away on the east side. Everyone else stacks at his back.",
@@ -20,6 +23,8 @@ ns.Guides.RegisterRaid({
     {
       key = "ancientofdecay",
       name = "Ancient of Decay",
+      icon = "Spell_Shadow_PlagueCloud",
+      displayID = 137771,
       url = base .. "ancientofdecay/",
       warnings = {
         "Tank at the edge facing out. Move clockwise onto clear ground as the fight progresses.",
@@ -32,6 +37,8 @@ ns.Guides.RegisterRaid({
     {
       key = "battalion",
       name = "Time-Lost Battalion",
+      icon = "Spell_Nature_Slow",
+      displayID = 136165,
       url = base .. "battalion/",
       warnings = {
         "Position all three bosses inside the west gap by the archers. The free tank picks up each arrival. Keep hitting the old boss until it leaves.",
@@ -45,6 +52,8 @@ ns.Guides.RegisterRaid({
     {
       key = "sylvestris",
       name = "Sylvestris Dusksong",
+      icon = "Ability_Marksmanship",
+      displayID = 140306,
       url = base .. "sylvestris/",
       warnings = {
         "Tanks face Sylvestris away. Ranged and healers keep 10 yd apart and move out of Rain of Arrows.",
@@ -57,6 +66,8 @@ ns.Guides.RegisterRaid({
     {
       key = "gloomlurker",
       name = "Old Gloomlurker",
+      icon = "Spell_Shadow_ShadowWordPain",
+      displayID = 140148,
       url = base .. "gloomlurker/",
       warnings = {
         "Main tank puts their back to a wall for Mournful Blow. Raid stacks behind Gloomlurker.",
@@ -68,6 +79,8 @@ ns.Guides.RegisterRaid({
     {
       key = "gharalis",
       name = "Gharalis the Abyssal",
+      icon = "Spell_Nature_CorrosiveBreath",
+      displayID = 138177,
       url = base .. "gharalis/",
       warnings = {
         "Tank along the waterline. Spread out and get out of Rotting Spit pools. Move the boss when acid closes in.",
@@ -80,6 +93,8 @@ ns.Guides.RegisterRaid({
     {
       key = "haunted",
       name = "Kathris the Haunted",
+      icon = "Spell_Shadow_SoulLeech",
+      displayID = 136184,
       url = base .. "haunted/",
       warnings = {
         "Tank Kathris in the center. Melee stay at max range behind her, with ranged and healers grouped behind them.",
@@ -93,6 +108,8 @@ ns.Guides.RegisterRaid({
     {
       key = "anara",
       name = "Anara Chillwind",
+      icon = "Spell_Arcane_StarFire",
+      displayID = 136065,
       url = base .. "anara/",
       warnings = {
         "Stay close to Anara and rotate clockwise along the platform. Keep clear of old stars and black holes.",
@@ -106,6 +123,8 @@ ns.Guides.RegisterRaid({
     {
       key = "minderel",
       name = "Elder Minderel",
+      icon = "Spell_Nature_MoonGlow",
+      displayID = 138023,
       url = base .. "minderel/",
       warnings = {
         "Healing Ala'ro starts the encounter. Assign his healers first and put one tank on each Huntress.",
@@ -119,6 +138,8 @@ ns.Guides.RegisterRaid({
     {
       key = "stillwind",
       name = "Tracker Stillwind",
+      icon = "Spell_Frost_ChainsOfIce",
+      displayID = 136167,
       url = base .. "stillwind/",
       warnings = {
         "Face Stillwind away from the raid. Melee stay behind him and everyone moves sideways out of the Multi-Shot cone.",
@@ -131,6 +152,8 @@ ns.Guides.RegisterRaid({
     {
       key = "council",
       name = "Council of Thorns",
+      icon = "Spell_Nature_Thorns",
+      displayID = 136171,
       url = base .. "council/",
       warnings = {
         "Four tanks. Sendariel south, Baelin and Mave together north for cleave, Starsong held northeast by a ranged warlock tank.",
@@ -144,6 +167,8 @@ ns.Guides.RegisterRaid({
     {
       key = "nythus",
       name = "Nythus the Dreambound",
+      icon = "Spell_Nature_Sleep",
+      displayID = 146433,
       url = base .. "nythus/",
       warnings = {
         "Active tank south, everyone else stacked north. Assign two ranged players to bait Emerald Lightning away from the stack and each other.",
@@ -156,6 +181,8 @@ ns.Guides.RegisterRaid({
     {
       key = "wildking",
       name = "The Wild King",
+      icon = "Ability_Druid_DemoralizingRoar",
+      displayID = 136172,
       url = base .. "wildking/",
       warnings = {
         "Tank in the center facing away. Heal Cosmic Wrath and use Grounding Totem in the tank group if available.",
